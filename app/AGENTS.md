@@ -79,8 +79,8 @@ Read the sections relevant to the change. For managed emulators, screenshot base
 - UI controllers should not call `Repositories.lcRepository` directly for new
   or refactored paths; route persistence through ViewModels and domain use
   cases/repositories.
-- Avoid package-manager, archive, or freeze-state lookups in UI controllers or
-  RecyclerView/view binding; precompute through ViewModels/use cases on a
+- Avoid package-manager, archive, or freeze-state lookups in UI controllers,
+  composables or RecyclerView/view binding; precompute through ViewModels/use cases on a
   background thread.
 - Avoid broad `PackageInfo` flag combinations for huge apps; prefer focused
   lookups that keep Binder payloads below transaction limits.
@@ -94,23 +94,36 @@ Read the sections relevant to the change. For managed emulators, screenshot base
 - Keep cross-feature detail and reference launches in `ui/navigation/`. Preserve
   the reference origin when routing between the two single-task screens.
 
-- Home navigation chrome renders `HomeNavigationState`. Let ViewPager2 own
+- Home navigation chrome renders `HomeNavigationState`. While hosted by
+  ViewPager2, let it own
   page restoration and RESUMED activation, and the settings child back stack
   own subpages. Do not dispatch synthetic visibility or use pager fragment tags.
   Keep list sync in `AppListSyncCoordinator`, page state in page ViewModels,
   and adapter commits, search widgets and animations scoped to the view.
-- `ui/base/` owns shared screen/controller behavior; `view/app/` owns reusable
+- For legacy Views, `ui/base/` owns shared screen/controller behavior; `view/app/` owns reusable
   rendering widgets. Reuse `BaseListControllerFragment`, `ListScreenChrome`,
   `BaseBottomSheetViewDialogFragment`, `BottomSheetScaffoldView`,
   `BindOnlyAdapter`, and `addSpacingDecoration` before adding screen-local
   equivalents.
 - Shared views own rendering, accessibility metadata, and animation only. Pass
   prepared domain/display data in; do not import `data/*` from views.
-- Use XML layouts and ViewBinding, not Jetpack Compose UI.
+- Use Jetpack Compose and Miuix for new and migrated screens. Keep screen code
+  in the owning `domain/<product>/.../ui/`, shared design tokens in `ui/theme/`
+  and reusable composables in `ui/components/`. Keep Compose out of use cases,
+  repositories and parsers. Do not wrap every Miuix control by default.
+- Collect state with lifecycle awareness at the route boundary. Render prepared
+  state and emit events; recomposition must not start scans, exports or navigation.
+  Preserve ViewModel scope and stable item and tab identities across recreation.
+- Dispose Fragment ComposeViews with the view tree lifecycle. Give each region
+  a single owner for insets, back handling, popup hosting and scroll restoration.
+  Retain XML/ViewBinding and AndroidView interop where still required.
+- Check related screens for consistent alignment, touch targets, large text,
+  dark/AMOLED colors, IME and floating navigation clearance. Use Compose
+  semantics for migrated UI checks; keep View assertions for unmigrated content.
 - Keep visible copy brief. Prefer familiar icons, progress indicators and
   control states over explanatory text. Preserve accessible labels, recovery
   actions and the consequences of destructive operations.
-- Activities/fragments should follow existing `BaseActivity<VB>`,
+- View-based activities/fragments should follow existing `BaseActivity<VB>`,
   `BaseFragment<VB>`, and `IBinding` patterns.
 - Keep the detail back stack bounded when users follow references from one app
   to another. Reuse the `singleTask` detail host and keep only lightweight

@@ -87,11 +87,20 @@ app/market/*
 app/.settings/org.eclipse.buildship.core.prefs
 .DS_Store
 
-# Kotlin 2.0
-.kotlin/sessions/*
+# Kotlin and Android native build caches
+.kotlin/
+.cxx/`
 
 # Local Perfetto trace processor wrapper
 trace_processor
 
 # Python workflow tests
 __pycache__/
+
+# Local root guidance and project requirements
+/AGENTS.md
+/PROJECT_REQUIREMENTS.md
+
+# Local agent state and UI migration evidence, not test baselines
+/.codex/
+/.miuix-local/
