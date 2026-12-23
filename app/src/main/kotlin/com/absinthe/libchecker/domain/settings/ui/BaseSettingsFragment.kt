@@ -1,40 +1,41 @@
 package com.absinthe.libchecker.domain.settings.ui
 
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnAttach
 import androidx.core.view.updatePadding
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceGroupAdapter
 import androidx.preference.PreferenceScreen
 import androidx.preference.PreferenceViewHolder
+import androidx.preference.TwoStatePreference
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
 import com.absinthe.libchecker.R
 import com.absinthe.libchecker.constant.Constants
 import com.absinthe.libchecker.domain.settings.presentation.SettingsViewModel
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.absinthe.libchecker.ui.base.IAppBarContainer
+import com.absinthe.libchecker.ui.base.SettingsComposeHost
 import com.absinthe.libchecker.ui.base.bindSettingsListAppBar
-import com.absinthe.libchecker.ui.preference.applyM3eLayoutResources
 import com.absinthe.libchecker.ui.preference.buildPreferenceItemRenderState
 import com.absinthe.libchecker.ui.preference.findPreferencePosition
-import com.absinthe.libchecker.ui.preference.model.PreferenceInlineControl
-import com.absinthe.libchecker.ui.preference.view.PreferenceItemView
 import com.absinthe.libchecker.utils.Telemetry
-import com.absinthe.libchecker.utils.extensions.getColorByAttr
 import com.google.android.material.bottomnavigation.BottomNavigationView
-import kotlinx.coroutines.android.awaitFrame
-import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import rikka.widget.borderview.BorderRecyclerView
 
@@ -52,8 +53,6 @@ internal inline fun dispatchPreferenceClick(
 abstract class BaseSettingsFragment : PreferenceFragmentCompat() {
 
   private companion object {
-    const val STATE_EXPANDED_PREFERENCE_KEY = "expanded_preference_key"
-
     val NAVIGATION_PREFERENCE_KEYS = setOf(
       APPEARANCE_PREFERENCE_KEY,
       Constants.PREF_ABOUT,
@@ -62,176 +61,64 @@ abstract class BaseSettingsFragment : PreferenceFragmentCompat() {
       Constants.PREF_RATE,
       Constants.PREF_TELEGRAM
     )
-
-    val INLINE_CHOICE_PREFERENCE_KEYS = setOf(
-      Constants.PREF_DARK_MODE,
-      Constants.PREF_SNAPSHOT_KEEP,
-      Constants.PREF_RULES_REPO
-    )
-
-    val INLINE_PREFERENCE_KEYS =
-      INLINE_CHOICE_PREFERENCE_KEYS + Constants.PREF_LIB_REF_THRESHOLD
-
-    val DRAGGABLE_CHOICE_PREFERENCE_KEYS = setOf(
-      Constants.PREF_DARK_MODE,
-      Constants.PREF_SNAPSHOT_KEEP,
-      Constants.PREF_RULES_REPO
-    )
   }
 
   protected lateinit var prefRecyclerView: RecyclerView
   protected val settingsViewModel: SettingsViewModel by viewModel()
+  private val appearance: AppearanceSettingsRepository by inject()
   private val updateBadges = mutableSetOf<String>()
+  private var navigationView: View? = null
+  private var navigationLayoutChangeListener: View.OnLayoutChangeListener? = null
+  protected abstract val preferencesResource: Int
+  private var threshold by mutableStateOf(LIB_REFERENCE_THRESHOLD_MIN)
+
+  override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+    setPreferencesFromResource(preferencesResource, rootKey)
+    preferenceScreen.useComposeRows()
+    threshold = normalizeLibReferenceThreshold(settingsViewModel.getLibReferenceThreshold())
+  }
+
+  private fun PreferenceGroup.useComposeRows() {
+    for (index in 0 until preferenceCount) {
+      val item = getPreference(index)
+      item.layoutResource = R.layout.preference_compose
+      item.widgetLayoutResource = 0
+      if (item is PreferenceGroup) item.useComposeRows()
+    }
+  }
+
+  // The preference hierarchy owns persistence and visibility. Keep the existing scrolling
+  // host for app-bar anchors, blur and restoration, with a single theme for all pooled rows.
+  override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+    val list = super.onCreateView(inflater, container, savedInstanceState)
+    return SettingsComposeHost(list, appearance) { Dialogs() }
+  }
+
+  @Composable
+  protected open fun Dialogs() = Unit
+
+  override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    super.onViewCreated(view, savedInstanceState)
+    bindSettingsListAppBar(listView as BorderRecyclerView)
+  }
 
   protected fun showUpdateBadge(key: String, visible: Boolean) {
     val changed = if (visible) updateBadges.add(key) else updateBadges.remove(key)
     if (changed) findPreference<Preference>(key)?.let(::rebindVisiblePreference)
   }
-  private var expandedPreferenceKey: String? = null
-  private var libReferenceThreshold = LIB_REFERENCE_THRESHOLD_MIN
-  private var navigationView: View? = null
-  private var navigationLayoutChangeListener: View.OnLayoutChangeListener? = null
-
-  protected abstract val preferencesResource: Int
-
-  override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-    expandedPreferenceKey = savedInstanceState?.getString(STATE_EXPANDED_PREFERENCE_KEY)
-    setPreferencesFromResource(preferencesResource, rootKey)
-    preferenceScreen.applyM3eLayoutResources()
-    libReferenceThreshold = normalizeLibReferenceThreshold(settingsViewModel.getLibReferenceThreshold())
-  }
-
-  override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-    super.onViewCreated(view, savedInstanceState)
-    bindSettingsListAppBar(listView as BorderRecyclerView)
-    view.setBackgroundColor(requireContext().getColorByAttr(android.R.attr.colorBackground))
-  }
-
-  override fun onSaveInstanceState(outState: Bundle) {
-    super.onSaveInstanceState(outState)
-    expandedPreferenceKey?.let {
-      outState.putString(STATE_EXPANDED_PREFERENCE_KEY, it)
-    }
-  }
 
   protected fun rebindVisiblePreference(preference: Preference) {
-    rebindVisiblePreference(preference, animateExpansion = false)
+    if (!::prefRecyclerView.isInitialized) return
+    val adapter = prefRecyclerView.adapter as? PreferenceGroupAdapter ?: return
+    adapter.findPreferencePosition(preference)?.let { adapter.notifyItemChanged(it) }
   }
 
-  protected fun rebindVisiblePreference(
-    preference: Preference,
-    animateExpansion: Boolean
-  ) {
-    if (!::prefRecyclerView.isInitialized) {
-      return
-    }
-
-    prefRecyclerView.post {
-      val adapter = prefRecyclerView.adapter as? PreferenceGroupAdapter ?: return@post
-      val position = adapter.findPreferencePosition(preference) ?: return@post
-      val itemView = prefRecyclerView.findViewHolderForAdapterPosition(position)?.itemView
-        as? PreferenceItemView ?: return@post
-      bindSettingsPreferenceItem(adapter, position, itemView, animateExpansion)
-    }
-  }
-
-  protected fun bindInlinePreferenceClickListeners() {
-    INLINE_PREFERENCE_KEYS.forEach { key ->
-      findPreference<Preference>(key)?.setOnPreferenceClickListener { preference ->
-        toggleInlinePreference(preference)
-        true
-      }
-    }
-  }
-
-  private fun toggleInlinePreference(preference: Preference) {
-    val previousKey = expandedPreferenceKey
-    val nextKey = preference.key.takeUnless { it == previousKey }
-    expandedPreferenceKey = nextKey
-
-    previousKey
-      ?.takeUnless { it == nextKey }
-      ?.let { findPreference<Preference>(it) }
-      ?.let { rebindVisiblePreference(it, animateExpansion = true) }
-    nextKey
-      ?.takeUnless { it == previousKey }
-      ?.let { findPreference<Preference>(it) }
-      ?.let { rebindVisiblePreference(it, animateExpansion = true) }
-  }
-
-  private fun buildInlineControl(preference: Preference): PreferenceInlineControl? {
-    if (preference is ListPreference && preference.key in INLINE_CHOICE_PREFERENCE_KEYS) {
-      val entries = preference.entries.map(CharSequence::toString)
-      val entryValues = preference.entryValues.map(CharSequence::toString)
-      if (preference.key == Constants.PREF_DARK_MODE) {
-        return PreferenceInlineControl.IconSegmentedChoice(
-          accessibilityLabels = entries,
-          entryValues = entryValues,
-          iconResIds = entryValues.map(::darkModePreferenceIconRes),
-          selectedValue = preference.value,
-          deferSelectionUntilAnimationEnd = true
-        )
-      }
-      if (preference.key == Constants.PREF_SNAPSHOT_KEEP) {
-        return PreferenceInlineControl.DraggableChoice(
-          entries = entries,
-          entryValues = entryValues,
-          selectedValue = preference.value
-        )
-      }
-      if (preference.key == Constants.PREF_RULES_REPO) {
-        return PreferenceInlineControl.IconSegmentedChoice(
-          accessibilityLabels = entries,
-          entryValues = entryValues,
-          iconResIds = entryValues.map {
-            when (it) {
-              Constants.REPO_GITHUB -> R.drawable.ic_github
-              Constants.REPO_GITLAB -> R.drawable.ic_gitlab
-              else -> R.drawable.ic_repository
-            }
-          },
-          selectedValue = preference.value
-        )
-      }
-      return null
-    }
-    if (preference.key == Constants.PREF_LIB_REF_THRESHOLD) {
-      return PreferenceInlineControl.Range(
-        value = libReferenceThreshold,
-        valueFrom = LIB_REFERENCE_THRESHOLD_MIN,
-        valueTo = LIB_REFERENCE_THRESHOLD_MAX
-      )
-    }
-    return null
-  }
-
-  private fun selectInlineChoice(
-    preferenceKey: String,
-    value: String
-  ) {
-    val preference = findPreference<ListPreference>(preferenceKey) ?: return
-    if (preference.value == value || !preference.callChangeListener(value)) {
-      return
-    }
-    if (preferenceKey == Constants.PREF_DARK_MODE) {
-      return
-    }
-    preference.value = value
-    if (preferenceKey in DRAGGABLE_CHOICE_PREFERENCE_KEYS) {
-      return
-    }
-    rebindVisiblePreference(preference)
-  }
-
-  private fun selectLibReferenceThreshold(value: Int) {
-    val normalizedValue = normalizeLibReferenceThreshold(value)
-    if (normalizedValue == libReferenceThreshold) {
-      return
-    }
-    libReferenceThreshold = normalizedValue
-    settingsViewModel.setLibReferenceThreshold(normalizedValue)
-    recordPreferenceEvent(Constants.PREF_LIB_REF_THRESHOLD, normalizedValue.toLong())
-    findPreference<Preference>(Constants.PREF_LIB_REF_THRESHOLD)?.let(::rebindVisiblePreference)
+  private fun selectThreshold(value: Int) {
+    val next = normalizeLibReferenceThreshold(value)
+    if (next == threshold) return
+    threshold = next
+    settingsViewModel.setLibReferenceThreshold(next)
+    recordPreferenceEvent(Constants.PREF_LIB_REF_THRESHOLD, next.toLong())
   }
 
   override fun onCreateRecyclerView(
@@ -260,62 +147,37 @@ abstract class BaseSettingsFragment : PreferenceFragmentCompat() {
 
   override fun onCreateAdapter(preferenceScreen: PreferenceScreen): RecyclerView.Adapter<*> {
     return object : PreferenceGroupAdapter(preferenceScreen) {
-      override fun onBindViewHolder(
-        holder: PreferenceViewHolder,
-        position: Int
-      ) {
-        super.onBindViewHolder(holder, position)
-        (holder.itemView as? PreferenceItemView)?.let {
-          bindSettingsPreferenceItem(this, position, it)
-        }
-      }
-    }
-  }
-
-  protected fun prepareVisiblePreferenceRows() {
-    val recyclerView = prefRecyclerView
-    val adapter = recyclerView.adapter as? PreferenceGroupAdapter ?: return
-    val owner = viewLifecycleOwner
-    recyclerView.swapAdapter(null, false)
-    owner.lifecycleScope.launch {
-      try {
-        while (!recyclerView.isLaidOut) awaitFrame()
-        val viewportHeight = recyclerView.height - recyclerView.paddingTop - recyclerView.paddingBottom
-        val widthSpec = View.MeasureSpec.makeMeasureSpec(
-          recyclerView.width - recyclerView.paddingLeft - recyclerView.paddingRight,
-          View.MeasureSpec.EXACTLY
+      override fun onBindViewHolder(holder: PreferenceViewHolder, position: Int) {
+        val item = requireNotNull(getItem(position))
+        val row = holder.itemView as ComposeView
+        row.background = null
+        row.setParentCompositionContext((requireView() as SettingsComposeHost).rowContext)
+        val state = buildPreferenceItemRenderState(
+          position,
+          showChevron = { it.key in NAVIGATION_PREFERENCE_KEYS },
+          badgeDescription = { if (it.key in updateBadges) getString(R.string.settings_update_available) else null }
         )
-        val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        val batchBudgetMillis = (500f / (recyclerView.display?.refreshRate ?: 60f)).toLong().coerceAtLeast(1)
-        val counts = mutableMapOf<Int, Int>()
-        val holders = mutableListOf<PreferenceViewHolder>()
-        var preparedHeight = 0
-        var position = 0
-        // Prepare only the requested viewport, yielding between small batches.
-        while (position < adapter.itemCount && preparedHeight < viewportHeight) {
-          awaitFrame()
-          val deadline = SystemClock.uptimeMillis() + batchBudgetMillis
-          do {
-            val type = adapter.getItemViewType(position)
-            val holder = adapter.createViewHolder(recyclerView, type)
-            adapter.bindViewHolder(holder, position++)
-            holder.itemView.measure(widthSpec, heightSpec)
-            val margins = holder.itemView.layoutParams as? ViewGroup.MarginLayoutParams
-            preparedHeight += holder.itemView.measuredHeight +
-              (margins?.topMargin ?: 0) + (margins?.bottomMargin ?: 0)
-            val count = (counts[type] ?: 0) + 1
-            counts[type] = count
-            recyclerView.recycledViewPool.setMaxRecycledViews(type, maxOf(5, count))
-            holders += holder
-          } while (
-            position < adapter.itemCount && preparedHeight < viewportHeight &&
-            SystemClock.uptimeMillis() < deadline
+        val choice = item as? ListPreference
+        val entries = choice?.entries?.map(CharSequence::toString).orEmpty()
+        val selected = choice?.findIndexOfValue(choice.value) ?: -1
+        val icon = item.icon
+        val label = item.title?.toString().orEmpty()
+        val toggle = item as? TwoStatePreference
+        row.setContent {
+          SettingsRow(
+            label, state, icon, entries, selected, threshold,
+            onThreshold = ::selectThreshold,
+            onSelect = { index ->
+              if (choice != null && index != selected) {
+                val value = choice.entryValues[index].toString()
+                if (choice.callChangeListener(value) && choice.key != Constants.PREF_DARK_MODE) choice.value = value
+              }
+            },
+            onToggle = { checked ->
+              if (toggle?.callChangeListener(checked) == true) toggle.isChecked = checked
+            },
+            onClick = { item.onPreferenceClickListener?.onPreferenceClick(item) }
           )
-        }
-        holders.asReversed().forEach(recyclerView.recycledViewPool::putRecycledView)
-      } finally {
-        if (owner.lifecycle.currentState != Lifecycle.State.DESTROYED) {
-          recyclerView.swapAdapter(adapter, false)
         }
       }
     }
@@ -328,35 +190,6 @@ abstract class BaseSettingsFragment : PreferenceFragmentCompat() {
     navigationLayoutChangeListener = null
     navigationView = null
     super.onDestroyView()
-  }
-
-  private fun bindSettingsPreferenceItem(
-    adapter: PreferenceGroupAdapter,
-    position: Int,
-    itemView: PreferenceItemView,
-    animateExpansion: Boolean = false
-  ) {
-    val state = adapter.buildPreferenceItemRenderState(
-      position = position,
-      showChevron = { it.key in NAVIGATION_PREFERENCE_KEYS },
-      badgeDescription = {
-        if (it.key in updateBadges) {
-          getString(R.string.settings_update_available)
-        } else {
-          null
-        }
-      },
-      inlineControl = ::buildInlineControl,
-      expanded = { it.key == expandedPreferenceKey }
-    ) ?: return
-    itemView.bind(
-      state = state,
-      animateExpansion = animateExpansion,
-      onChoiceSelected = { value ->
-        state.preferenceKey?.let { selectInlineChoice(it, value) }
-      },
-      onRangeValueChangeFinished = ::selectLibReferenceThreshold
-    )
   }
 
   private fun RecyclerView.applySettingsBottomPadding() {

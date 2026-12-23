@@ -5,6 +5,9 @@ import android.os.SystemClock
 import android.view.View
 import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
@@ -37,6 +40,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.androidx.viewmodel.ext.android.getViewModel
@@ -44,6 +48,8 @@ import org.koin.core.context.GlobalContext
 
 @RunWith(AndroidJUnit4::class)
 class AppearanceSettingsNavigationInstrumentedTest {
+  @get:Rule val compose = createEmptyComposeRule()
+
   private val appearanceSettings: AppearanceSettingsRepository get() = GlobalContext.get().get()
 
   @Test
@@ -186,11 +192,9 @@ class AppearanceSettingsNavigationInstrumentedTest {
 
       val original = appearanceSettings.isFloatingNavBar
       try {
-        scenario.onActivity { activity ->
-          val preference = requireNotNull(activity.currentSettings()?.findPreference<TwoStatePreference>(Constants.PREF_FLOATING_NAV_BAR))
-          assertTrue(preference.callChangeListener(!original))
-          preference.isChecked = !original
-        }
+        scenario.onActivity { it.currentSettings()?.scrollToPreference(Constants.PREF_FLOATING_NAV_BAR) }
+        compose.onNodeWithTag(Constants.PREF_FLOATING_NAV_BAR).performClick()
+        scenario.await { appearanceSettings.isFloatingNavBar != original }
         scenario.recreate()
         scenario.await { it.currentSettings() is AppearanceSettingsFragment && it.currentSettings()?.listView?.childCount != 0 }
         scenario.onActivity { activity ->

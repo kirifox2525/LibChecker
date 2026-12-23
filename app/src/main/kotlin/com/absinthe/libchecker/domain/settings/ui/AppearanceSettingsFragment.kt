@@ -115,7 +115,6 @@ class AppearanceSettingsFragment : BaseSettingsFragment() {
         true
       }
     }
-    bindInlinePreferenceClickListeners()
     languagePreference?.let(::bindLocalePreference)
   }
 
@@ -149,10 +148,6 @@ class AppearanceSettingsFragment : BaseSettingsFragment() {
       entries = languagePreference.entries.toList(),
       entryValues = languagePreference.entryValues.toList(),
       selectedTag = tag
-    )
-    Timber.d(
-      "Locale = $tag, index = ${languagePreference.entryValues.indexOf(tag)}, " +
-        "entries = ${languagePreference.entryValues.toList()}"
     )
     displayData.entries.forEach { entry ->
       languagePreference.entries[entry.index] = if (entry.selected) {

@@ -10,7 +10,9 @@ import android.graphics.Rect
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import android.widget.TextView
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.fragment.app.Fragment
 import androidx.preference.TwoStatePreference
 import androidx.recyclerview.widget.RecyclerView
@@ -35,12 +37,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.core.context.GlobalContext
 
 @RunWith(AndroidJUnit4::class)
 class FloatingNavigationPreferenceInstrumentedTest {
+  @get:Rule val compose = createEmptyComposeRule()
+
   private val appearanceSettings: AppearanceSettingsRepository get() = GlobalContext.get().get()
 
   @Test
@@ -100,9 +105,8 @@ class FloatingNavigationPreferenceInstrumentedTest {
         val visibleBounds = Rect()
         assertTrue(settingsView.getGlobalVisibleRect(visibleBounds))
         assertTrue(visibleBounds.width() > 0 && visibleBounds.height() > 0)
-        val firstRow = settings.listView.findViewHolderForAdapterPosition(1)!!.itemView
-        assertEquals(host.getString(R.string.apk_analytics), firstRow.findViewById<TextView>(android.R.id.title).text)
       }
+      compose.onNodeWithText(host.getString(R.string.apk_analytics)).assertIsDisplayed()
     } finally {
       instrumentation.runOnMainSync { activity?.finish() }
       instrumentation.removeMonitor(monitor)

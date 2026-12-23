@@ -1,23 +1,35 @@
 package com.absinthe.libchecker.domain.about.ui
 
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.SystemClock
-import android.util.DisplayMetrics
-import android.util.TypedValue
-import android.view.ContextThemeWrapper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.TextView
 import androidx.appcompat.widget.Toolbar
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.core.view.children
 import androidx.core.view.descendants
 import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceGroupAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -29,8 +41,6 @@ import com.absinthe.libchecker.domain.home.ui.MainActivity
 import com.absinthe.libchecker.domain.settings.ui.SettingsContainerFragment
 import com.absinthe.libchecker.domain.settings.ui.SettingsFragment
 import com.absinthe.libchecker.view.app.BlurCoordinatorLayout
-import com.absinthe.libchecker.view.app.WrappingRowLayout
-import com.absinthe.libchecker.view.drawable.G2PillDrawable
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.navigation.NavigationBarView
@@ -41,11 +51,15 @@ import com.mikepenz.aboutlibraries.util.withJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @RunWith(AndroidJUnit4::class)
 class AboutSettingsInstrumentedTest {
+  @get:Rule val compose = createEmptyComposeRule()
+
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
   private val context = instrumentation.targetContext
 
@@ -98,19 +112,15 @@ class AboutSettingsInstrumentedTest {
         assertTrue(list.canScrollVertically(1))
         list.scrollToPosition(position)
       }
-      var libraryView: View? = null
       scenario.await {
-        libraryView = (it.settingsPage() as AboutFragment).binding.root.findViewHolderForAdapterPosition(position)?.itemView
-        libraryView?.isShown == true
+        (it.settingsPage() as AboutFragment).binding.root.findViewHolderForAdapterPosition(position)?.itemView?.isShown == true
       }
-      scenario.onActivity { assertTrue(requireNotNull(libraryView).performClick()) }
+      compose.onNodeWithTag(library.uniqueId).performClick()
+      compose.onNodeWithText(context.getString(R.string.about_website)).assertIsDisplayed().assertHasClickAction()
       scenario.await {
         WindowInspectorCompat.getGlobalWindowViews().any { window ->
           val message = window.findViewById<TextView>(android.R.id.message)?.text
-          val website = window.findViewById<TextView>(android.R.id.button3)
-          message != null && message.contains(license) && message.contains("Kyant") &&
-            message.contains(library.uniqueId) && website?.isShown == true &&
-            website.text == context.getString(R.string.about_website)
+          message != null && message.contains(license) && message.contains("Kyant") && message.contains(library.uniqueId)
         }
       }
     }
@@ -170,60 +180,53 @@ class AboutSettingsInstrumentedTest {
     launchSettings().use { scenario ->
       scenario.openAbout()
       scenario.await { ((it.settingsPage() as AboutFragment).binding.root.adapter?.itemCount ?: 0) > 1 }
+      compose.onNodeWithTag("about_version").assertIsDisplayed()
+      val sample = mutableStateOf(multiple)
+      lateinit var preview: ComposeView
       scenario.onActivity { activity ->
+        preview = ComposeView(activity).apply {
+          setContent {
+            MiuixTheme {
+              CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                LibraryRow(sample.value, first = true, last = true) {}
+              }
+            }
+          }
+        }
+        activity.addContentView(preview, ViewGroup.LayoutParams(320, ViewGroup.LayoutParams.WRAP_CONTENT))
+      }
+      fun label(text: String) = compose.onNode(
+        hasAnyAncestor(hasTestTag(sample.value.uniqueId)) and hasText(text),
+        useUnmergedTree = true
+      )
+      fun layout(text: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        label(text).assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
+        return results.single()
+      }
+      assertEquals(1, layout(multiple.name).lineCount)
+      val summary = layout(requireNotNull(multiple.artifactVersion))
+      assertEquals(2, summary.lineCount)
+      assertTrue(summary.isLineEllipsized(1))
+      for (name in listOf("Apache-2.0", namedLicense.name)) {
+        val result = layout(name)
+        assertEquals(12f, result.layoutInput.style.fontSize.value, 0.01f)
+        assertTrue(result.lineCount > 0)
+        assertTrue((0 until result.lineCount).none(result::isLineEllipsized))
+        assertTrue("$name clipped: ${result.size}", result.getLineBottom(result.lineCount - 1) <= result.size.height + 1f)
+        assertTrue((0 until result.lineCount).all { result.getLineRight(it) <= result.size.width + 1f })
+        assertEquals(name.length, result.getLineEnd(result.lineCount - 1))
+      }
+      compose.runOnIdle { sample.value = missing }
+      compose.onNodeWithTag(missing.uniqueId).assertIsDisplayed()
+      label("Apache-2.0").assertDoesNotExist()
+      label(namedLicense.name).assertDoesNotExist()
+      compose.runOnIdle { sample.value = single }
+      label("Apache-2.0").assertIsDisplayed()
+      label(namedLicense.name).assertDoesNotExist()
+      scenario.onActivity { activity ->
+        (preview.parent as ViewGroup).removeView(preview)
         val list = (activity.settingsPage() as AboutFragment).binding.root
-        assertTrue(list.findViewHolderForAdapterPosition(0)?.itemView?.findViewById<View>(R.id.version) != null)
-        val configuration = Configuration(activity.resources.configuration).apply {
-          fontScale = 2f
-          densityDpi = DisplayMetrics.DENSITY_MEDIUM
-        }
-        val themed = ContextThemeWrapper(activity.createConfigurationContext(configuration), R.style.AppTheme).apply {
-          theme.applyStyle(R.style.ThemeOverlay, true)
-        }
-        val parent = RecyclerView(themed).apply { layoutManager = LinearLayoutManager(themed) }
-        val adapter = LicenseAdapter {}.apply { setList(listOf(multiple, missing, single)) }
-        parent.adapter = adapter
-        val holder = adapter.createViewHolder(parent, adapter.getItemViewType(0))
-        adapter.bindViewHolder(holder, 0)
-        val largeRow = holder.itemView
-        assertEquals(2f, largeRow.resources.configuration.fontScale)
-        assertEquals(DisplayMetrics.DENSITY_MEDIUM, largeRow.resources.displayMetrics.densityDpi)
-        val title = largeRow.findViewById<TextView>(android.R.id.title)
-        val summary = largeRow.findViewById<TextView>(android.R.id.summary)
-        val licenses = largeRow.findViewById<WrappingRowLayout>(R.id.about_library_licenses)
-        largeRow.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
-        largeRow.layout(0, 0, largeRow.measuredWidth, largeRow.measuredHeight)
-        assertEquals(1, title.lineCount)
-        assertEquals(2, summary.lineCount)
-        assertTrue(summary.layout.getEllipsisCount(1) > 0)
-        val labels = licenses.children.map { it as TextView }.toList()
-        assertEquals(setOf("Apache-2.0", namedLicense.name), labels.map { it.text.toString() }.toSet())
-        assertTrue(licenses.top >= summary.bottom)
-        val expectedTextSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, themed.resources.displayMetrics)
-        labels.forEach { label ->
-          val name = label.text.toString()
-          assertEquals(expectedTextSize, label.textSize, 0.5f)
-          assertEquals(8, label.paddingStart)
-          assertEquals(8, label.paddingEnd)
-          assertEquals(2, label.paddingTop)
-          assertEquals(2, label.paddingBottom)
-          assertEquals(4, (label.layoutParams as ViewGroup.MarginLayoutParams).marginEnd)
-          assertFalse(summary.text.contains(name))
-          assertEquals(1, largeRow.contentDescription.toString().split(name).size - 1)
-          assertTrue(label.background is G2PillDrawable)
-          assertTrue(label.left >= 0 && label.right <= licenses.width)
-          assertTrue(label.bottom <= licenses.height)
-          assertTrue(label.lineCount > 0 && (0 until label.lineCount).all { label.layout.getEllipsisCount(it) == 0 })
-          assertEquals(name.length, label.layout.getLineEnd(label.lineCount - 1))
-        }
-        assertEquals(4, labels[1].top - labels[0].bottom)
-
-        adapter.bindViewHolder(holder, 1)
-        assertEquals(View.GONE, licenses.visibility)
-        assertFalse(largeRow.contentDescription.contains("Apache-2.0"))
-        adapter.bindViewHolder(holder, 2)
-        assertEquals(View.VISIBLE, licenses.visibility)
-        assertEquals("Apache-2.0", (licenses.children.single { it.visibility == View.VISIBLE } as TextView).text.toString())
         list.scrollToPosition(requireNotNull(list.adapter).itemCount - 1)
       }
       scenario.await {
@@ -297,10 +300,7 @@ class AboutSettingsInstrumentedTest {
       val list = (it.settingsPage() as? SettingsFragment)?.listView
       list?.findViewHolderForAdapterPosition(position)?.itemView?.isShown == true
     }
-    onActivity {
-      val root = it.settingsPage() as SettingsFragment
-      assertTrue(requireNotNull(root.listView.findViewHolderForAdapterPosition(position)).itemView.performClick())
-    }
+    compose.onNodeWithTag(Constants.PREF_ABOUT).performClick()
     await { it.settingsPage() is AboutFragment && it.toolbarShowsAbout() && it.hasExpectedAboutNavigation() }
     onActivity { assertEquals(R.id.navigation_settings, it.findViewById<NavigationBarView>(R.id.nav_view).selectedItemId) }
   }

@@ -5,9 +5,14 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -24,10 +29,10 @@ import com.absinthe.libchecker.domain.settings.repository.MonitorIntroPreference
 import com.absinthe.libchecker.services.BadgeTouch
 import com.absinthe.libchecker.services.ComponentMonitorService
 import com.absinthe.libchecker.ui.base.BaseAlertDialogBuilder
+import com.absinthe.libchecker.ui.components.ConfirmationDialog
 import com.absinthe.libchecker.utils.OsUtils
 import com.absinthe.libchecker.utils.ShizukuManager
 import com.absinthe.libchecker.utils.Toasty
-import com.absinthe.libchecker.utils.extensions.dp
 import com.absinthe.libchecker.utils.extensions.openUrlInBrowser
 import com.absinthe.libraries.utils.extensions.getBoolean
 import com.absinthe.libraries.utils.utils.AntiShakeUtils
@@ -38,6 +43,7 @@ import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 import timber.log.Timber
+import top.yukonga.miuix.kmp.basic.Scaffold
 
 class SettingsFragment : BaseSettingsFragment() {
   override val preferencesResource = R.xml.settings
@@ -160,16 +166,7 @@ class SettingsFragment : BaseSettingsFragment() {
       recordPreferenceEvent(Constants.PREF_CLOUD_RULES)
     }
     findPreference<Preference>(Constants.PREF_RELOAD_APPS)?.bindDebouncedClick {
-      BaseAlertDialogBuilder(requireContext())
-        .setTitle(R.string.dialog_title_reload_apps)
-        .setMessage(R.string.dialog_subtitle_reload_apps)
-        .setPositiveButton(android.R.string.ok) { _, _ ->
-          appSync.reloadApps()
-          recordPreferenceEvent(Constants.PREF_RELOAD_APPS)
-        }
-        .setNegativeButton(android.R.string.cancel, null)
-        .create()
-        .show()
+      dialog = Constants.PREF_RELOAD_APPS
     }
 
     findPreference<Preference>(Constants.PREF_EXPORT_LOG)?.bindDebouncedClick {
@@ -244,14 +241,11 @@ class SettingsFragment : BaseSettingsFragment() {
     }
     findPreference<TwoStatePreference>(Constants.PREF_ANONYMOUS_ANALYTICS)?.isVisible =
       getBoolean(R.bool.is_foss).not()
-
-    bindInlinePreferenceClickListeners()
   }
 
   override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
     super.onViewCreated(view, savedInstanceState)
     if (OsUtils.atLeastQ()) bindComponentMonitor()
-    if (savedInstanceState == null) prepareVisiblePreferenceRows()
     settingsViewModel.updateBadgeVisible.onEach { visible ->
       showUpdateBadge(Constants.PREF_GET_UPDATES, visible)
     }.launchIn(viewLifecycleOwner.lifecycleScope)
@@ -277,43 +271,44 @@ class SettingsFragment : BaseSettingsFragment() {
   private fun bindGitHubTokenPreference(preference: Preference) {
     updateGitHubTokenPreference(preference)
     preference.bindDebouncedClick {
-      showGitHubTokenDialog(preference)
+      dialog = Constants.PREF_GITHUB_API_TOKEN
     }
   }
 
-  private fun showGitHubTokenDialog(preference: Preference) {
-    val tokenTextField = GitHubTokenTextFieldView(requireContext()).apply {
-      layoutParams = FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        ViewGroup.LayoutParams.WRAP_CONTENT
-      )
-      token = settingsViewModel.githubApiToken
-    }
-    val container = FrameLayout(requireContext()).apply {
-      setPadding(24.dp, 8.dp, 24.dp, 0)
-      addView(tokenTextField)
-    }
+  private var dialog by mutableStateOf<String?>(null)
 
-    BaseAlertDialogBuilder(requireContext())
-      .setTitle(R.string.settings_github_token_dialog_title)
-      .setMessage(R.string.settings_github_token_dialog_message)
-      .setView(container)
-      .setPositiveButton(android.R.string.ok) { _, _ ->
-        settingsViewModel.githubApiToken = tokenTextField.token
-        updateGitHubTokenPreference(preference)
-        recordPreferenceEvent(
-          Constants.PREF_GITHUB_API_TOKEN,
-          settingsViewModel.githubApiToken.isNotEmpty()
-        )
-      }
-      .setNegativeButton(android.R.string.cancel, null)
-      .setNeutralButton(R.string.settings_github_token_clear) { _, _ ->
-        settingsViewModel.githubApiToken = String()
-        updateGitHubTokenPreference(preference)
-        recordPreferenceEvent(Constants.PREF_GITHUB_API_TOKEN, false)
-      }
-      .create()
-      .show()
+  @Composable
+  override fun Dialogs() {
+    if (dialog == null) return
+    Scaffold(containerColor = Color.Transparent, contentWindowInsets = WindowInsets(0)) {
+      GitHubTokenDialog(
+        visible = dialog == Constants.PREF_GITHUB_API_TOKEN,
+        readToken = { settingsViewModel.githubApiToken },
+        onSave = {
+          settingsViewModel.githubApiToken = it
+          findPreference<Preference>(Constants.PREF_GITHUB_API_TOKEN)?.let(::updateGitHubTokenPreference)
+          recordPreferenceEvent(Constants.PREF_GITHUB_API_TOKEN, settingsViewModel.githubApiToken.isNotEmpty())
+        },
+        onDismiss = { dialog = null }
+      )
+      ConfirmationDialog(
+        visible = dialog == Constants.PREF_RELOAD_APPS,
+        title = stringResource(R.string.dialog_title_reload_apps),
+        message = stringResource(R.string.dialog_subtitle_reload_apps),
+        confirmLabel = stringResource(android.R.string.ok),
+        onConfirm = {
+          dialog = null
+          appSync.reloadApps()
+          recordPreferenceEvent(Constants.PREF_RELOAD_APPS)
+        },
+        onDismiss = { dialog = null }
+      )
+    }
+  }
+
+  override fun onDestroyView() {
+    dialog = null
+    super.onDestroyView()
   }
 
   private fun updateGitHubTokenPreference(preference: Preference) {

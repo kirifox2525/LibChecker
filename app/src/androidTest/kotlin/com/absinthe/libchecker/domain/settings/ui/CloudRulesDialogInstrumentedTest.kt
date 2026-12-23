@@ -3,9 +3,12 @@ package com.absinthe.libchecker.domain.settings.ui
 import android.app.Activity
 import android.content.Intent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.ViewFlipper
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.view.descendants
 import androidx.fragment.app.Fragment
 import androidx.preference.ListPreference
@@ -20,7 +23,6 @@ import com.absinthe.libchecker.domain.rules.CloudRulesUpdatePlan
 import com.absinthe.libchecker.domain.rules.RuleBundleManifest
 import com.absinthe.libchecker.domain.rules.RuleSettingsRepository
 import com.absinthe.libchecker.domain.snapshot.track.ui.TrackActivity
-import com.absinthe.libchecker.ui.preference.view.PreferenceItemView
 import com.absinthe.libchecker.view.app.RuleLoadingView
 import com.google.android.material.button.MaterialButton
 import java.io.IOException
@@ -35,12 +37,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.core.context.GlobalContext
 
 @RunWith(AndroidJUnit4::class)
 class CloudRulesDialogInstrumentedTest {
+  @get:Rule val compose = createEmptyComposeRule()
+
   @Test
   fun rulesRowShowsUpdateUntilTheNewCatalogIsActive() = withRepository { repository ->
     val koin = GlobalContext.get()
@@ -53,18 +58,21 @@ class CloudRulesDialogInstrumentedTest {
     try {
       val context = InstrumentationRegistry.getInstrumentation().targetContext
       val intent = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_APPLICATION_PREFERENCES)
-      val title = context.getString(R.string.cloud_rules)
       val update = context.getString(R.string.settings_update_available)
-      fun MainActivity.hasBadge(): Boolean? {
-        return findViewById<ViewGroup>(android.R.id.content).descendants
-          .filterIsInstance<PreferenceItemView>()
-          .firstOrNull { it.isShown && it.contentDescription?.startsWith(title) == true }
-          ?.contentDescription?.contains(update)
-      }
       fun MainActivity.settings(): SettingsFragment {
         val container = supportFragmentManager.fragments.filterIsInstance<SettingsContainerFragment>().single()
         return container.childFragmentManager.findFragmentById(R.id.settings_content) as SettingsFragment
       }
+
+      fun awaitBadge(visible: Boolean) {
+        val row = hasTestTag(Constants.PREF_CLOUD_RULES)
+        val badge = hasContentDescription(update) and hasAnyAncestor(row)
+        compose.waitUntil(10_000L) {
+          compose.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() &&
+            compose.onAllNodes(badge, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() == visible
+        }
+      }
+
       ActivityScenario.launch<MainActivity>(intent).use { scenario ->
         val background = repository.nextRequest()
         val dialog = CloudRulesDialogFragment()
@@ -84,19 +92,19 @@ class CloudRulesDialogInstrumentedTest {
           reopened.dismissNow()
           activity.settings().scrollToPreference(Constants.PREF_CLOUD_RULES)
         }
-        scenario.await { it.hasBadge() == true }
+        awaitBadge(true)
         assertEquals(1, repository.calls.get())
         assertEquals(0, repository.cancellations.get())
         active.value = 49
-        scenario.await { it.hasBadge() == false }
+        awaitBadge(false)
         active.value = 48
-        scenario.await { it.hasBadge() == true }
+        awaitBadge(true)
         scenario.onActivity { activity ->
           requireNotNull(activity.settings().findPreference<ListPreference>(Constants.PREF_RULES_REPO))
             .callChangeListener(Constants.REPO_GITHUB)
         }
         val obsolete = repository.nextRequest()
-        scenario.await { it.hasBadge() == false }
+        awaitBadge(false)
         scenario.onActivity { activity ->
           requireNotNull(activity.settings().findPreference<ListPreference>(Constants.PREF_RULES_REPO))
             .callChangeListener(Constants.REPO_GITLAB)
@@ -104,7 +112,7 @@ class CloudRulesDialogInstrumentedTest {
         repository.nextRequest().completeExceptionally(IOException("Offline"))
         scenario.await { repository.cancellations.get() == 1 }
         obsolete.complete(repository.plan)
-        scenario.await { it.hasBadge() == false }
+        awaitBadge(false)
       }
     } finally {
       koin.declare<RuleSettingsRepository>(original)
