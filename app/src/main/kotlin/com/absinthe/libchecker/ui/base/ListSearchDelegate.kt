@@ -1,13 +1,10 @@
 package com.absinthe.libchecker.ui.base
 
 import android.animation.ObjectAnimator
-import android.graphics.Color
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.animation.LinearInterpolator
-import android.widget.ImageView
-import androidx.appcompat.widget.SearchView
 import androidx.core.animation.doOnEnd
 import androidx.core.view.HapticFeedbackConstantsCompat
 import androidx.core.view.ViewCompat
@@ -15,11 +12,14 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import com.absinthe.libchecker.R
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
+import org.koin.android.ext.android.inject
 
 internal class ListSearchDelegate(
   private val page: BaseListControllerFragment<*>,
   private val onQuery: (String) -> Unit
-) : SearchView.OnQueryTextListener {
+) {
+  private val appearance by page.inject<AppearanceSettingsRepository>()
   private var item: MenuItem? = null
   private var searchFeedbackAnimator: ObjectAnimator? = null
   private var emptySearchQuery: String? = null
@@ -28,22 +28,21 @@ internal class ListSearchDelegate(
   fun bind(menu: Menu, query: String, toolbarExpanded: Boolean, ready: Boolean, suppressIme: Boolean) {
     unbind()
     val state = initialListSearchState(query, toolbarExpanded)
-    val search = SearchView(page.requireContext()).apply {
-      setIconifiedByDefault(false)
-      queryHint = page.getText(R.string.search_hint)
-      isQueryRefinementEnabled = true
-      findViewById<View>(androidx.appcompat.R.id.search_plate).setBackgroundColor(Color.TRANSPARENT)
-    }
+    val suppress = shouldSuppressImeAfterSearchRestore(suppressIme, state.shouldExpand)
+    val search = ListSearchView(page.requireContext(), appearance, state.query, suppress)
     val target = menu.findItem(R.id.search)
     item = target
     target.setShowAsAction(MenuItem.SHOW_AS_ACTION_COLLAPSE_ACTION_VIEW or MenuItem.SHOW_AS_ACTION_IF_ROOM)
     target.actionView = search
     if (state.shouldExpand) target.expandActionView()
     target.isVisible = ready
-    // Expansion clears the field. Restore before listening so commands never replay.
-    search.setQuery(state.query, false)
-    search.setOnQueryTextListener(this)
-    if (shouldSuppressImeAfterSearchRestore(suppressIme, state.shouldExpand)) {
+    // Retained queries are initial state, not user edits (commands must never replay).
+    search.onEdit = { value ->
+      if (item === target && shouldHandleListSearchQueryChange(page.viewLifecycleOwnerLiveData.value?.lifecycle?.currentState)) {
+        onQuery(value)
+      }
+    }
+    if (suppress) {
       search.clearFocus()
       search.post {
         if (item !== target || !expanded || !page.isResumed) return@post
@@ -58,21 +57,12 @@ internal class ListSearchDelegate(
     item?.isVisible = visible
   }
 
-  override fun onQueryTextSubmit(query: String?) = false
-
-  override fun onQueryTextChange(newText: String?): Boolean {
-    if (shouldHandleListSearchQueryChange(page.viewLifecycleOwnerLiveData.value?.lifecycle?.currentState)) {
-      onQuery(newText.orEmpty())
-    }
-    return false
-  }
-
   fun cancelFeedback() {
     searchFeedbackAnimator?.cancel()
   }
 
   fun unbind() {
-    (item?.actionView as? SearchView)?.setOnQueryTextListener(null)
+    (item?.actionView as? ListSearchView)?.onEdit = null
     item = null
     cancelFeedback()
     emptySearchQuery = null
@@ -80,15 +70,15 @@ internal class ListSearchDelegate(
 
   fun onSearchResultsApplied(query: String, isEmpty: Boolean) {
     val searchItem = item ?: return
-    val searchView = searchItem.actionView as? SearchView ?: return
-    if (!page.isResumed || searchView.query.toString() != query) return
+    val searchView = searchItem.actionView as? ListSearchView ?: return
+    if (!page.isResumed || searchView.query != query) return
     if (query.isBlank() || !isEmpty) {
       emptySearchQuery = null
       searchFeedbackAnimator?.cancel()
       return
     }
     if (!searchItem.isActionViewExpanded || !searchView.hasFocus() || emptySearchQuery == query) return
-    val icon = searchView.findViewById<ImageView>(androidx.appcompat.R.id.search_mag_icon)
+    val icon = searchView.feedbackIcon
     if (!icon.isShown) return
     val bounds = icon.drawable?.bounds ?: return
     emptySearchQuery = query

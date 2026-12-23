@@ -191,7 +191,7 @@ class RecentVisitsInstrumentedTest {
     try {
       val nav = activity.binding.navView
       val tab = nav.findViewById<View>(R.id.navigation_app_list)
-      assertTrue(waitUntil { tab.isShown && tab.width > 0 })
+      assertTrue(waitUntil { nav.isShown && tab.width > 0 })
       inst.runOnMainSync {
         popup = RecentVisitsPopup(activity.binding.root, nav, tab, false, { clicked = it }, {}, {})
         popup.show(RecentVisitGroup(pinned = listOf(cached)))
@@ -371,7 +371,7 @@ class RecentVisitsInstrumentedTest {
     val originalRecent = runBlocking { listOf(repository.recent(false), repository.recent(true)) }
     try {
       for (libraries in listOf(false, true)) {
-        assertTrue(waitUntil { activity.findViewById<View>(R.id.navigation_classify)?.isShown == true })
+        assertTrue(waitUntil { activity.findViewById<View>(R.id.nav_view)?.isShown == true })
         instrumentation.runOnMainSync {
           activity.findViewById<View>(if (libraries) R.id.navigation_classify else R.id.navigation_app_list).performClick()
         }
@@ -526,7 +526,7 @@ class RecentVisitsInstrumentedTest {
       }
       assertTrue(
         waitUntil {
-          activity.findViewById<View>(R.id.navigation_classify)?.let { it.isShown && it.width > 0 } == true
+          activity.findViewById<View>(R.id.nav_view)?.let { it.isShown && it.width > 0 } == true
         }
       )
       assertTrue(

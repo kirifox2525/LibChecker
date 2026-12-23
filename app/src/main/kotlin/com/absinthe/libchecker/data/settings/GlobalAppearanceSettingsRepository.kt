@@ -7,6 +7,7 @@ import com.absinthe.libchecker.app.SystemServices
 import com.absinthe.libchecker.constant.Constants
 import com.absinthe.libchecker.domain.settings.repository.AppearanceSettings
 import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
+import com.absinthe.libchecker.domain.settings.repository.NavigationEffect
 import com.absinthe.libchecker.utils.OsUtils
 import com.absinthe.libchecker.utils.SPUtils
 import com.absinthe.libchecker.utils.observeValues
@@ -56,6 +57,18 @@ class GlobalAppearanceSettingsRepository(
       preferences.edit { putBoolean(Constants.PREF_BLUR_DESIGN, value) }
     }
 
+  override var useMaterialColors: Boolean
+    get() = preferences.getBoolean(Constants.PREF_MATERIAL_COLORS, false)
+    set(value) {
+      preferences.edit { putBoolean(Constants.PREF_MATERIAL_COLORS, value) }
+    }
+
+  override var navigationEffect: NavigationEffect?
+    get() = NavigationEffect.fromKey(preferences.getString(Constants.PREF_NAVIGATION_EFFECT, null))
+    set(value) {
+      preferences.edit { putString(Constants.PREF_NAVIGATION_EFFECT, value?.key) }
+    }
+
   override var isFloatingNavBar: Boolean
     get() = preferences.getBoolean(Constants.PREF_FLOATING_NAV_BAR, false)
     set(value) {
@@ -69,13 +82,24 @@ class GlobalAppearanceSettingsRepository(
     }
 
   override val appearance: AppearanceSettings
-    get() = AppearanceSettings(darkMode, localeTag, isAmoledTheme, isBlurDesign, isFloatingNavBar, colorfulRuleIcon)
+    get() = AppearanceSettings(
+      darkMode,
+      localeTag,
+      isAmoledTheme,
+      isBlurDesign,
+      isFloatingNavBar,
+      colorfulRuleIcon,
+      useMaterialColors,
+      navigationEffect
+    )
 
   override val appearanceValues = preferences.observeValues(
     Constants.PREF_DARK_MODE,
     Constants.PREF_LOCALE,
     Constants.PREF_AMOLED_THEME,
     Constants.PREF_BLUR_DESIGN,
+    Constants.PREF_MATERIAL_COLORS,
+    Constants.PREF_NAVIGATION_EFFECT,
     Constants.PREF_FLOATING_NAV_BAR,
     Constants.PREF_COLORFUL_ICON
   ) { appearance }

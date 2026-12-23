@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import com.absinthe.libchecker.databinding.ActivityMainBinding
 import com.absinthe.libchecker.domain.settings.repository.AppearanceSettings
+import com.absinthe.libchecker.domain.settings.repository.NavigationEffect
 import com.absinthe.libchecker.utils.OsUtils
 import com.absinthe.libchecker.view.app.BlurCoordinatorLayout
 import com.absinthe.libchecker.view.app.InvalidatingHideBottomViewOnScrollBehavior
@@ -12,6 +13,7 @@ import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.navigation.NavigationBarView
 
 internal class HomeAppearanceController(private val binding: ActivityMainBinding, initial: AppearanceSettings) {
+  private var effect = initial.navigationEffect
   private var appliedBlur = initial.isBlurDesign
   private var appliedFloating = initial.isFloatingNavBar
   var imeController: HomeImeAnimationController? = null
@@ -53,12 +55,24 @@ internal class HomeAppearanceController(private val binding: ActivityMainBinding
     )
     // Apply blur config last so it wins over the behavior/background setup above.
     setBlurDesignEnabled(appliedBlur)
+    applyNavigationEffect()
+  }
+
+  private fun applyNavigationEffect() {
+    if (!OsUtils.atLeastT() || binding.navView !is BottomNavigationView) return
+    val container = blurContainer ?: return
+    container.setNavigationEffect(effect?.let { it != NavigationEffect.OFF }, effect == NavigationEffect.GLASS)
+    if (!container.navigationBlurEnabled) navigation.restoreAfterBlur()
   }
 
   fun applySettings(settings: AppearanceSettings) {
     if (appliedFloating != settings.isFloatingNavBar) {
       appliedFloating = settings.isFloatingNavBar
       navigation.setFloatingNavBarEnabled(appliedFloating)
+    }
+    if (effect != settings.navigationEffect) {
+      effect = settings.navigationEffect
+      applyNavigationEffect()
     }
     if (appliedBlur != settings.isBlurDesign) {
       appliedBlur = settings.isBlurDesign

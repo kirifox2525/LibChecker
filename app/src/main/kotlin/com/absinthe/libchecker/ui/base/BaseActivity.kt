@@ -47,7 +47,7 @@ abstract class BaseActivity<VB : ViewBinding> :
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    val appliedAmoledTheme = appearanceSettings.isAmoledTheme
+    val appliedTheme = appearanceSettings.isAmoledTheme to appearanceSettings.useMaterialColors
     onApplyUserThemeResource(theme, false)
     if (shouldApplyTranslucentSystemBars()) {
       onApplyTranslucentSystemBars()
@@ -63,8 +63,8 @@ abstract class BaseActivity<VB : ViewBinding> :
     lifecycleScope.launch {
       repeatOnLifecycle(Lifecycle.State.STARTED) {
         launch {
-          appearanceSettings.appearanceValues.map { it.isAmoledTheme }.distinctUntilChanged().collectLatest { enabled ->
-            if (enabled != appliedAmoledTheme) {
+          appearanceSettings.appearanceValues.map { it.isAmoledTheme to it.useMaterialColors }.distinctUntilChanged().collectLatest { colors ->
+            if (colors != appliedTheme) {
               // Let the preference thumb settle before freezing the outgoing frame.
               delay(300)
               ThemeTransitionController.recreateWithTransition(this@BaseActivity)

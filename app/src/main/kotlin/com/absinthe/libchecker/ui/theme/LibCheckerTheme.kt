@@ -58,9 +58,9 @@ internal fun LibCheckerTheme(appearance: AppearanceSettings, content: @Composabl
     AppCompatDelegate.MODE_NIGHT_NO -> false
     else -> isSystemInDarkTheme()
   }
-  val controller = remember(dark) {
+  val controller = remember(dark, appearance.useMaterialColors) {
     ThemeController(
-      colorSchemeMode = if (OsUtils.atLeastS()) ColorSchemeMode.MonetSystem else ColorSchemeMode.System,
+      colorSchemeMode = if (appearance.useMaterialColors && OsUtils.atLeastS()) ColorSchemeMode.MonetSystem else ColorSchemeMode.System,
       isDark = dark
     )
   }

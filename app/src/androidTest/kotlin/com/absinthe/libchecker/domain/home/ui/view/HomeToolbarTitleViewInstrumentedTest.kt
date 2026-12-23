@@ -1,49 +1,98 @@
 package com.absinthe.libchecker.domain.home.ui.view
 
-import android.view.View
-import android.widget.TextView
-import androidx.appcompat.view.ContextThemeWrapper
-import androidx.core.view.children
+import android.view.ViewGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import com.absinthe.libchecker.R
 import com.absinthe.libchecker.domain.home.model.HomeToolbarTitleState
-import com.absinthe.libchecker.utils.extensions.dpToDimensionPixelSize
-import com.absinthe.libchecker.view.app.ToolbarConnectionLoadingView
+import com.absinthe.libchecker.domain.home.ui.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @RunWith(AndroidJUnit4::class)
 class HomeToolbarTitleViewInstrumentedTest {
+  @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
   @Test
   fun longTitleLeavesRoomForLoadingAndUpdatesWhenTheTabChanges() {
-    val instrumentation = InstrumentationRegistry.getInstrumentation()
-    instrumentation.runOnMainSync {
-      val context = ContextThemeWrapper(instrumentation.targetContext, R.style.AppTheme)
-      val toolbar = HomeToolbarTitleView(context).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
-      val title = toolbar.children.filterIsInstance<TextView>().single()
-      val loading = toolbar.children.filterIsInstance<ToolbarConnectionLoadingView>().single()
-      val width = View.MeasureSpec.makeMeasureSpec(context.dpToDimensionPixelSize(160), View.MeasureSpec.EXACTLY)
-      val height = View.MeasureSpec.makeMeasureSpec(context.dpToDimensionPixelSize(56), View.MeasureSpec.AT_MOST)
-      fun render(state: HomeToolbarTitleState) {
-        toolbar.bind(state)
-        toolbar.measure(width, height)
-        toolbar.layout(0, 0, toolbar.measuredWidth, toolbar.measuredHeight)
+    val longTitle = HomeToolbarTitleState("Applications ".repeat(10))
+    val state = mutableStateOf(longTitle)
+    val activity = compose.activity
+    compose.runOnIdle {
+      val preview = ComposeView(activity).apply {
+        setContent {
+          MiuixTheme {
+            Box(Modifier.width(160.dp).testTag("preview")) {
+              HomeToolbarTitle(state.value, showBuildLabel = false)
+            }
+          }
+        }
       }
-
-      val longTitle = HomeToolbarTitleState("Applications ".repeat(10))
-      render(longTitle)
-      assertEquals(View.GONE, loading.visibility)
-      val fullTitleWidth = title.width
-      render(longTitle.withLoading(true))
-      assertEquals(View.VISIBLE, loading.visibility)
-      assertTrue(title.layout.getEllipsisCount(0) > 0)
-      assertTrue(title.width < fullTitleWidth && title.right <= loading.left && loading.right <= toolbar.width)
-      render(HomeToolbarTitleState("Apps", isLoading = true))
-      assertEquals("Apps", title.text.toString())
-      assertEquals(0, title.layout.getEllipsisCount(0))
+      activity.addContentView(preview, ViewGroup.LayoutParams(-2, -2))
     }
+    fun node(tag: String) = compose.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag("preview")))
+    fun titleLayout(): TextLayoutResult {
+      val results = mutableListOf<TextLayoutResult>()
+      node("home_title").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
+      return results.single()
+    }
+    node("home_loading").assertDoesNotExist()
+    val full = node("home_title").getUnclippedBoundsInRoot()
+    compose.runOnIdle { state.value = longTitle.withLoading(true) }
+    val title = node("home_title").getUnclippedBoundsInRoot()
+    val loading = node("home_loading").assertIsDisplayed().getUnclippedBoundsInRoot()
+    assertTrue(titleLayout().isLineEllipsized(0))
+    assertTrue(title.right - title.left < full.right - full.left)
+    assertTrue(title.right <= loading.left && loading.right <= full.right)
+    compose.runOnIdle { state.value = HomeToolbarTitleState("Apps", isLoading = true) }
+    node("home_title").assertTextEquals("Apps")
+    assertTrue(!titleLayout().isLineEllipsized(0))
+  }
+
+  @Test
+  fun tabsFollowPagerAndExpandedSearchReceivesEdits() {
+    val home = compose.activity
+    for ((index, name) in listOf(3 to "SETTINGS", 2 to "SNAPSHOT", 1 to "STATISTICS", 0 to "APP_LIST")) {
+      val tab = compose.onNodeWithTag("home_" + name)
+      tab.assertIsDisplayed().performClick()
+      compose.waitUntil(10000) { compose.runOnIdle { home.binding.viewpager.currentItem == index && home.binding.viewpager.alpha == 1f } }
+      tab.assertIsSelected()
+    }
+    compose.waitUntil(30000) {
+      compose.runOnIdle { home.binding.toolbar.menu.findItem(R.id.search)?.isVisible == true }
+    }
+    compose.runOnIdle {
+      assertEquals(false, home.binding.viewpager.isUserInputEnabled)
+      home.binding.toolbar.menu.findItem(R.id.search).expandActionView()
+    }
+    val field = compose.onNodeWithTag("home_search")
+    field.assertIsDisplayed().performTextReplacement("android")
+    assertEquals("android", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    compose.runOnIdle { home.binding.toolbar.collapseActionView() }
+    field.assertDoesNotExist()
   }
 }

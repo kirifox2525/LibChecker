@@ -7,6 +7,9 @@ import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.animation.addListener
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -46,6 +49,9 @@ internal class HomeFloatingNavigationController(
   var floatingNavEnabled = initiallyFloating
     private set
   private var systemBarBottomInset: Int = 0
+  var useFloatingItems by mutableStateOf(initiallyFloating)
+    private set
+
   private var originalLabelVisibilityMode: Int = NavigationBarView.LABEL_VISIBILITY_AUTO
 
   fun dispose() {
@@ -119,7 +125,7 @@ internal class HomeFloatingNavigationController(
     }
   }
 
-  private fun isNavigationBackgroundManagedByBlur(navView: NavigationBarView): Boolean = navView is BottomNavigationView && blurContainer?.blurEnabled == true
+  private fun isNavigationBackgroundManagedByBlur(navView: NavigationBarView): Boolean = navView is BottomNavigationView && blurContainer?.navigationBlurEnabled == true
 
   private fun reconcileNavigationBackground(navView: NavigationBarView) {
     if (isNavigationBackgroundManagedByBlur(navView)) return
@@ -185,7 +191,8 @@ internal class HomeFloatingNavigationController(
     floatingNavProgress = progress
     (view as? FloatingNavigationBar)?.setFloatingProgress(progress)
 
-    val targetLabelVisibility = if (progress > 0.5f) {
+    useFloatingItems = progress > 0.5f
+    val targetLabelVisibility = if (useFloatingItems) {
       NavigationBarView.LABEL_VISIBILITY_UNLABELED
     } else {
       originalLabelVisibilityMode

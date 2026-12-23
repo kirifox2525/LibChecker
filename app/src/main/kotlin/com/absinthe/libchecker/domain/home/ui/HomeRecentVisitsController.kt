@@ -77,7 +77,7 @@ internal class HomeRecentVisitsController(
     }
   }
 
-  private fun showRecentVisits(anchor: View, libraries: Boolean) {
+  fun showRecentVisits(anchor: View, libraries: Boolean) {
     if (popup?.isShowing == true) return
     show(createRecentVisitsPopup(anchor, libraries))
   }

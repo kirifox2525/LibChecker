@@ -1,5 +1,6 @@
 package com.absinthe.libchecker.ui.base
 
+import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
@@ -15,7 +16,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** One lifecycle-bound theme and overlay above the existing scroll host. The pooled
  * ComposeViews inherit this context instead of registering a settings listener per row. */
 internal class SettingsComposeHost(
-  content: View,
+  private val content: View,
   appearance: AppearanceSettingsRepository,
   dialogs: @Composable () -> Unit
 ) : FrameLayout(content.context) {
@@ -23,7 +24,7 @@ internal class SettingsComposeHost(
     private set
 
   init {
-    addView(content)
+    addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
     val overlay = ComposeView(context)
     addView(overlay)
     overlay.setLibCheckerContent(appearance) {
@@ -35,5 +36,12 @@ internal class SettingsComposeHost(
       }
       dialogs()
     }
+  }
+
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    // Limit the distance between labels and controls on tablets, not the dialog overlay.
+    val maxWidth = (840 * resources.displayMetrics.density).toInt()
+    content.layoutParams.width = if (MeasureSpec.getSize(widthMeasureSpec) > maxWidth) maxWidth else LayoutParams.MATCH_PARENT
+    super.onMeasure(widthMeasureSpec, heightMeasureSpec)
   }
 }

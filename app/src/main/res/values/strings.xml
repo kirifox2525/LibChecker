@@ -504,4 +504,12 @@
   <string name="legacy_snapshot_detail">Legacy snapshot detail page</string>
   <string name="legacy_snapshot_detail_summary">Use the classic card layout for snapshot details</string>
   <string name="app_function_details">AppFunctions is an Android platform API with an accompanying Jetpack library to simplify Android MCP integration.</string>
+  <string name="appearance_material_colors">Material dynamic colors</string>
+  <string name="appearance_colors_default">Default Miuix colors</string>
+  <string name="appearance_colors_wallpaper">Use colors from the system wallpaper</string>
+  <string name="appearance_navigation_effect">Bottom bar effect</string>
+  <string name="appearance_navigation_off">Off</string>
+  <string name="appearance_navigation_blur">Blur</string>
+  <string name="appearance_navigation_glass">Glass</string>
+  <string name="appearance_navigation_classic">Classic Miuix navigation</string>
 </resources>

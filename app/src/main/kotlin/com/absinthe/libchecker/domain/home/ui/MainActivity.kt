@@ -2,6 +2,7 @@ package com.absinthe.libchecker.domain.home.ui
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.graphics.PointF
 import android.net.Uri
 import android.os.Bundle
@@ -10,14 +11,18 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.get
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.absinthe.libchecker.R
@@ -32,7 +37,7 @@ import com.absinthe.libchecker.domain.home.presentation.HomeDestination
 import com.absinthe.libchecker.domain.home.presentation.HomeNavigationState
 import com.absinthe.libchecker.domain.home.presentation.HomeViewModel
 import com.absinthe.libchecker.domain.home.presentation.RecentVisitsViewModel
-import com.absinthe.libchecker.domain.home.ui.view.HomeToolbarTitleView
+import com.absinthe.libchecker.domain.home.ui.view.HomeToolbarTitle
 import com.absinthe.libchecker.domain.snapshot.backup.ui.SnapshotBackupBottomSheetDialogFragment
 import com.absinthe.libchecker.domain.statistics.reference.repository.LibReferenceSettingsRepository
 import com.absinthe.libchecker.ui.base.BaseActivity
@@ -44,11 +49,13 @@ import com.absinthe.libchecker.ui.home.RecentVisitItem
 import com.absinthe.libchecker.ui.home.StatisticsHost
 import com.absinthe.libchecker.ui.navigation.launchDetailPage
 import com.absinthe.libchecker.ui.navigation.launchLibReferencePage
+import com.absinthe.libchecker.ui.theme.setLibCheckerContent
 import com.absinthe.libchecker.utils.LCAppUtils
 import com.absinthe.libchecker.utils.Telemetry
 import com.absinthe.libchecker.utils.extensions.addBackStateHandler
 import com.absinthe.libchecker.utils.extensions.doOnMainThreadIdle
 import com.absinthe.libchecker.utils.extensions.isKeyboardShowing
+import com.absinthe.libchecker.view.app.FloatingNavigationBar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.navigation.NavigationBarView
 import kotlinx.coroutines.delay
@@ -82,6 +89,12 @@ class MainActivity :
 
   override fun inflateBinding(inflater: LayoutInflater) = ActivityMainBinding.inflate(inflater)
 
+  override fun onApplyUserThemeResource(theme: Resources.Theme, isDecorView: Boolean) {
+    // Keep the View-based bar backgrounds and selection thumb in the Compose palette.
+    if (!appearanceSettings.useMaterialColors) theme.applyStyle(R.style.HomeMiuixOverlay, true)
+    super.onApplyUserThemeResource(theme, isDecorView)
+  }
+
   private val appListViewModel: AppListViewModel by viewModel()
   private val appSync: AppListSyncCoordinator by viewModel()
   private val referenceSettings: LibReferenceSettingsRepository by inject()
@@ -104,8 +117,7 @@ class MainActivity :
     imeController?.observe(owner, frame, end)
   }
 
-  private val toolbarTitleView by lazy { HomeToolbarTitleView(this) }
-  private lateinit var toolbarTitleState: HomeToolbarTitleState
+  private var statisticsIcon by mutableStateOf(R.drawable.ic_reference_list)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -229,8 +241,22 @@ class MainActivity :
   override fun prepareAppbarContentInset(targetView: View) = appearance.appBar.prepareAppbarContentInset(targetView)
 
   override fun updateStatisticsIcon(treemap: Boolean) {
-    (binding.navView as NavigationBarView).menu.findItem(R.id.navigation_classify)
-      .setIcon(if (treemap) R.drawable.ic_reference_treemap else R.drawable.ic_reference_list)
+    statisticsIcon = if (treemap) R.drawable.ic_reference_treemap else R.drawable.ic_reference_list
+    (binding.navView as NavigationBarView).menu.findItem(R.id.navigation_classify).setIcon(statisticsIcon)
+  }
+
+  private fun selectPage(page: HomeDestination, animate: Boolean) {
+    homeViewModel.select(page)
+    val navigation = binding.navView as NavigationBarView
+    navigation.menu.findItem(page.navigationItemId).isChecked = true
+    (navigation as FloatingNavigationBar).setSelectedIndex(page.pageIndex, animate)
+  }
+
+  private fun tapPage(page: HomeDestination) {
+    if (page.pageIndex != binding.viewpager.currentItem && imeController?.miniActive == true) {
+      imeController?.hideKeyboard(window)
+    }
+    pages.tap(page)
   }
 
   private fun initView() {
@@ -242,7 +268,9 @@ class MainActivity :
 
     binding.apply {
       (container as ViewGroup).bringChildToFront(binding.appbar)
-      pages = HomePagerController(this@MainActivity, binding, appearance, homeViewModel::select)
+      pages = HomePagerController(this@MainActivity, viewpager, appearance, ::selectPage) { page ->
+        (navView as FloatingNavigationBar).setSelectedIndex(page.pageIndex, animate = true)
+      }
 
       navView.apply {
         if (this is BottomNavigationView) {
@@ -251,10 +279,7 @@ class MainActivity :
         requestLayout()
         setOnItemSelectedListener {
           HomeDestination.fromNavigationItemId(it.itemId)?.let { destination ->
-            if (destination.pageIndex != viewpager.currentItem && imeController?.miniActive == true) {
-              imeController?.hideKeyboard(window)
-            }
-            pages.tap(destination)
+            tapPage(destination)
             true
           } ?: false
         }
@@ -263,6 +288,20 @@ class MainActivity :
     }
 
     recentVisits.bind(navView)
+    navView.installHomeNavigation(appearanceSettings) {
+      val state by homeViewModel.navigation.collectAsStateWithLifecycle()
+      HomeNavigation(
+        state = state,
+        rail = navView !is BottomNavigationView,
+        floating = appearance.navigation.useFloatingItems,
+        statisticsIcon = statisticsIcon,
+        onSelect = ::tapPage,
+        onRecent = { page ->
+          (navView as FloatingNavigationBar).suppressDragUntilRelease()
+          recentVisits.showRecentVisits(navView.findViewById(page.navigationItemId), page == HomeDestination.STATISTICS)
+        }
+      )
+    }
 
     onBackPressedDispatcher.addBackStateHandler(
       lifecycleOwner = this,
@@ -297,30 +336,27 @@ class MainActivity :
   private fun setupToolbarTitle() {
     supportActionBar?.title = null
     binding.toolbar.title = null
-    renderToolbarTitle(HomeToolbarTitleState(title = LCAppUtils.buildAppTitle(this)))
-    if (toolbarTitleView.parent == null) {
-      binding.toolbar.addView(
-        toolbarTitleView,
-        Toolbar.LayoutParams(
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          ViewGroup.LayoutParams.MATCH_PARENT
-        ).apply {
-          gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        }
-      )
+    val title = LCAppUtils.buildAppTitle(this).toString().trimEnd()
+    val view = ComposeView(this).apply {
+      setLibCheckerContent(appearanceSettings) {
+        val navigation by homeViewModel.navigation.collectAsStateWithLifecycle()
+        val loading by appSync.toolbarLoading.collectAsStateWithLifecycle(initialValue = false)
+        val subpage = navigation.subpage
+        HomeToolbarTitle(
+          HomeToolbarTitleState(subpage?.let { getString(it.title) } ?: title, subpage == null && loading),
+          showBuildLabel = subpage == null
+        )
+      }
     }
-  }
-
-  private fun renderToolbarTitle(state: HomeToolbarTitleState) {
-    toolbarTitleState = state
-    toolbarTitleView.bind(
-      homeViewModel.navigation.value.subpage?.title?.let { HomeToolbarTitleState(title = getString(it)) } ?: state
+    binding.toolbar.addView(
+      view,
+      Toolbar.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+      }
     )
   }
 
   private fun renderNavigation(state: HomeNavigationState) {
-    val nav = binding.navView as NavigationBarView
-    nav.post { recentVisits.bindRecentVisitsShortcuts(nav) }
     val bottomNav = binding.navView as? BottomNavigationView
     if (bottomNav != null) {
       val show = state.showBottomNavigation
@@ -329,7 +365,6 @@ class MainActivity :
     }
     supportActionBar?.setDisplayHomeAsUpEnabled(state.subpage != null)
     binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
-    if (::toolbarTitleState.isInitialized) renderToolbarTitle(toolbarTitleState)
   }
 
   override fun onResume() {
@@ -378,10 +413,6 @@ class MainActivity :
         doOnMainThreadIdle {
           if (initializing) hideNavigationView() else showNavigationView()
         }
-      }.launchIn(lifecycleScope)
-
-      toolbarLoading.onEach {
-        renderToolbarTitle(toolbarTitleState.withLoading(it))
       }.launchIn(lifecycleScope)
     }
   }

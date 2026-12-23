@@ -26,7 +26,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.core.view.children
-import androidx.core.view.descendants
 import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceGroupAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -69,6 +68,7 @@ class AboutSettingsInstrumentedTest {
       scenario.openAbout()
       scenario.recreate()
       scenario.await { it.settingsPage() is AboutFragment && it.toolbarShowsAbout() && it.hasExpectedAboutNavigation() }
+      compose.onNodeWithText(context.getString(R.string.settings_about)).assertIsDisplayed()
       scenario.onActivity { activity ->
         val toolbar = activity.findViewById<Toolbar>(R.id.toolbar)
         val up = toolbar.children.filterIsInstance<ImageButton>().single { it.drawable === toolbar.navigationIcon }
@@ -282,9 +282,7 @@ class AboutSettingsInstrumentedTest {
   }
 
   private fun MainActivity.toolbarShowsAbout(): Boolean {
-    val toolbar = findViewById<Toolbar>(R.id.toolbar)
-    return toolbar.navigationIcon != null &&
-      toolbar.descendants.filterIsInstance<TextView>().any { it.text == getString(R.string.settings_about) }
+    return findViewById<Toolbar>(R.id.toolbar).navigationIcon != null
   }
 
   private fun ActivityScenario<MainActivity>.openAbout() {
@@ -302,6 +300,7 @@ class AboutSettingsInstrumentedTest {
     }
     compose.onNodeWithTag(Constants.PREF_ABOUT).performClick()
     await { it.settingsPage() is AboutFragment && it.toolbarShowsAbout() && it.hasExpectedAboutNavigation() }
+    compose.onNodeWithText(context.getString(R.string.settings_about)).assertIsDisplayed()
     onActivity { assertEquals(R.id.navigation_settings, it.findViewById<NavigationBarView>(R.id.nav_view).selectedItemId) }
   }
 

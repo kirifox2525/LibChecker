@@ -2,7 +2,6 @@ package com.absinthe.libchecker.domain.home
 
 import android.os.SystemClock
 import android.view.View
-import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -15,6 +14,7 @@ import com.absinthe.libchecker.domain.app.list.ui.AppListFragment
 import com.absinthe.libchecker.domain.app.sync.AppListSyncCoordinator
 import com.absinthe.libchecker.domain.home.ui.MainActivity
 import com.absinthe.libchecker.ui.adapter.AppAdapter
+import com.absinthe.libchecker.ui.base.ListSearchView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,8 +31,8 @@ class HomeSearchJourneyTest {
       scenario.onActivity { home ->
         val search = home.binding.toolbar.menu.findItem(R.id.search)
         assertTrue(search.expandActionView())
-        (search.actionView as SearchView).apply {
-          setQuery(target, false)
+        (search.actionView as ListSearchView).apply {
+          edit(target)
           clearFocus()
         }
       }
@@ -92,7 +92,7 @@ class HomeSearchJourneyTest {
   private fun matchingRow(target: String): View? {
     val home = resumed<MainActivity>() ?: return null
     val search = home.binding.toolbar.menu.findItem(R.id.search) ?: return null
-    if (!search.isActionViewExpanded || (search.actionView as SearchView).query.toString() != target) return null
+    if (!search.isActionViewExpanded || (search.actionView as ListSearchView).query.toString() != target) return null
     val list = home.appList() ?: return null
     val adapter = list.adapter as? AppAdapter ?: return null
     if (adapter.data.any { !it.packageName.contains(target) } || list.isComputingLayout || list.isAnimating) return null

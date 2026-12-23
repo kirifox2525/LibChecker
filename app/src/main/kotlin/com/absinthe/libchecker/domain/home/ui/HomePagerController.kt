@@ -5,17 +5,15 @@ import android.view.animation.PathInterpolator
 import androidx.core.view.ViewCompat
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
-import com.absinthe.libchecker.databinding.ActivityMainBinding
 import com.absinthe.libchecker.domain.app.list.ui.AppListFragment
 import com.absinthe.libchecker.domain.home.presentation.HomeDestination
 import com.absinthe.libchecker.domain.settings.ui.SettingsContainerFragment
 import com.absinthe.libchecker.domain.snapshot.list.ui.SnapshotFragment
 import com.absinthe.libchecker.domain.statistics.reference.ui.LibReferenceFragment
 import com.absinthe.libchecker.ui.base.BaseListControllerFragment
-import com.absinthe.libchecker.view.app.FloatingNavigationBar
-import com.google.android.material.navigation.NavigationBarView
 
 private const val PAGE_EXIT_DURATION = 90L
+private const val PAGE_EXIT_WITH_IME_DURATION = 220L
 private const val PAGE_ENTER_DURATION = 160L
 private const val PAGE_TRANSITION_OFFSET_DP = 20f
 private val PAGE_EXIT_INTERPOLATOR = PathInterpolator(0.4f, 0f, 1f, 1f)
@@ -23,12 +21,11 @@ private val PAGE_ENTER_INTERPOLATOR = PathInterpolator(0f, 0f, 0.2f, 1f)
 
 internal class HomePagerController(
   private val host: MainActivity,
-  private val binding: ActivityMainBinding,
+  private val pager: ViewPager2,
   private val appearance: HomeAppearanceController,
-  private val selected: (HomeDestination) -> Unit
+  private val selected: (HomeDestination, Boolean) -> Unit,
+  private val preview: (HomeDestination) -> Unit
 ) : ViewPager2.OnPageChangeCallback() {
-  private val pager get() = binding.viewpager
-  private val floating get() = binding.navView as? FloatingNavigationBar
   private var isPageTransitionRunning = false
   private var pendingPageIndex: Int? = null
   private var lastTap: Long? = null
@@ -57,19 +54,13 @@ internal class HomePagerController(
   fun syncSelection(animate: Boolean = false) {
     lastTap = null
     val page = HomeDestination.requirePageIndex(pager.currentItem)
-    selected(page)
-    (binding.navView as NavigationBarView).menu.findItem(page.navigationItemId).isChecked = true
-    floating?.setSelectedIndex(page.pageIndex, animate)
+    selected(page, animate)
   }
 
   fun selectImmediately(page: HomeDestination) {
     cancelTransition()
-    if (pager.currentItem == page.pageIndex) {
-      syncSelection()
-    } else {
-      pager.setCurrentItem(page.pageIndex, false)
-      floating?.setSelectedIndex(page.pageIndex, animate = false)
-    }
+    if (pager.currentItem != page.pageIndex) pager.setCurrentItem(page.pageIndex, false)
+    syncSelection()
     appearance.appBar.updateAppbarContentUnderlap()
   }
 
@@ -77,7 +68,7 @@ internal class HomePagerController(
     val index = page.pageIndex
     if (isPageTransitionRunning || pager.currentItem != index) {
       lastTap = null
-      floating?.setSelectedIndex(index, animate = true)
+      preview(page)
       if (isPageTransitionRunning) pendingPageIndex = index else navigateToPage(index)
       return
     }
@@ -111,10 +102,13 @@ internal class HomePagerController(
     appearance.appBar.updateAppbarContentUnderlap()
     val direction = if (index > pager.currentItem) 1f else -1f
     val offset = PAGE_TRANSITION_OFFSET_DP * pager.resources.displayMetrics.density
+    // Switching the pager pauses the outgoing list and stops its inset updates. Keep it
+    // resumed through the keyboard slide while the selected tab responds immediately.
+    val closingIme = appearance.imeController?.miniActive == true
     pager.animate()
       .alpha(0f)
       .translationX(-direction * offset)
-      .setDuration(PAGE_EXIT_DURATION)
+      .setDuration(if (closingIme) PAGE_EXIT_WITH_IME_DURATION else PAGE_EXIT_DURATION)
       .setInterpolator(PAGE_EXIT_INTERPOLATOR)
       .setUpdateListener { appearance.invalidateBackdrop() }
       .withEndAction {
@@ -141,10 +135,11 @@ internal class HomePagerController(
     val nextPageIndex = pendingPageIndex
     pendingPageIndex = null
     if (nextPageIndex != null && nextPageIndex != pager.currentItem) {
-      floating?.setSelectedIndex(nextPageIndex, animate = true)
+      preview(HomeDestination.requirePageIndex(nextPageIndex))
       navigateToPage(nextPageIndex)
       return
     }
+    syncSelection(animate = true)
     appearance.appBar.updateAppbarContentUnderlap()
   }
 }

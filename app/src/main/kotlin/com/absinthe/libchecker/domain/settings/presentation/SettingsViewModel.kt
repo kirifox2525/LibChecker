@@ -12,6 +12,7 @@ import com.absinthe.libchecker.domain.rules.CloudRulesUpdatePlan
 import com.absinthe.libchecker.domain.settings.model.GetUpdatesDialogState
 import com.absinthe.libchecker.domain.settings.model.LocalePreferenceDisplayData
 import com.absinthe.libchecker.domain.settings.repository.GitHubCredentialsRepository
+import com.absinthe.libchecker.domain.settings.repository.NavigationEffect
 import com.absinthe.libchecker.utils.ShizukuManager
 import java.util.Locale
 import kotlinx.coroutines.Deferred
@@ -57,6 +58,8 @@ class SettingsViewModel(
 
   fun setAmoledTheme(enabled: Boolean) = settingsWorkflow.setAmoledTheme(enabled)
   fun setBlurDesign(enabled: Boolean) = settingsWorkflow.setBlurDesign(enabled)
+  fun setMaterialColors(enabled: Boolean) = settingsWorkflow.setMaterialColors(enabled)
+  fun setNavigationEffect(effect: NavigationEffect) = settingsWorkflow.setNavigationEffect(effect)
   fun setFloatingNavBar(enabled: Boolean) = settingsWorkflow.setFloatingNavBar(enabled)
   fun setColorfulRuleIcon(enabled: Boolean) = settingsWorkflow.setColorfulRuleIcon(enabled)
 

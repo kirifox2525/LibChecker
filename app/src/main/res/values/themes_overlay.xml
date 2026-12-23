@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
+  <style name="HomeMiuixOverlay" parent="">
+    <item name="android:colorBackground">#FFFFFF</item>
+    <item name="android:windowBackground">#FFFFFF</item>
+    <item name="android:colorBackgroundFloating">#FFFFFF</item>
+    <item name="colorSurface">#FFFFFF</item>
+    <item name="colorSurfaceContainer">#FFFFFF</item>
+    <item name="colorSecondaryContainer">#F0F0F0</item>
+    <item name="colorPrimary">#3482FF</item>
+  </style>
+
   <style name="ThemeOverlay">
     <item name="settingsPreferenceCardColor">?attr/colorSurfaceContainerHigh</item>
   </style>

@@ -24,6 +24,7 @@ import com.absinthe.libchecker.domain.settings.model.LocalePreferenceDisplayData
 import com.absinthe.libchecker.domain.settings.model.LocalePreferenceEntry
 import com.absinthe.libchecker.domain.settings.model.LocalePreferenceSummary
 import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
+import com.absinthe.libchecker.domain.settings.repository.NavigationEffect
 import com.absinthe.libchecker.domain.snapshot.SnapshotSettingsRepository
 import com.absinthe.libchecker.domain.statistics.reference.repository.LibReferenceSettingsRepository
 import com.absinthe.libchecker.utils.timber.FileLoggingTree
@@ -62,6 +63,14 @@ class SettingsWorkflow(
 
   fun setBlurDesign(enabled: Boolean) {
     appearanceSettingsRepository.isBlurDesign = enabled
+  }
+
+  fun setMaterialColors(enabled: Boolean) {
+    appearanceSettingsRepository.useMaterialColors = enabled
+  }
+
+  fun setNavigationEffect(effect: NavigationEffect) {
+    appearanceSettingsRepository.navigationEffect = effect
   }
 
   fun setFloatingNavBar(enabled: Boolean) {

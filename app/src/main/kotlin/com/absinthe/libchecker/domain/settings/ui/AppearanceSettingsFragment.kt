@@ -14,6 +14,8 @@ import androidx.preference.TwoStatePreference
 import com.absinthe.libchecker.R
 import com.absinthe.libchecker.constant.Constants
 import com.absinthe.libchecker.domain.settings.model.LocalePreferenceSummary
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettings
+import com.absinthe.libchecker.domain.settings.repository.NavigationEffect
 import com.absinthe.libchecker.ui.base.ThemeTransitionController
 import com.absinthe.libchecker.utils.OsUtils
 import kotlinx.coroutines.launch
@@ -26,6 +28,7 @@ class AppearanceSettingsFragment : BaseSettingsFragment() {
     override fun getBoolean(key: String?, defValue: Boolean): Boolean = with(settingsViewModel.appearance) {
       when (key) {
         Constants.PREF_AMOLED_THEME -> isAmoledTheme
+        Constants.PREF_MATERIAL_COLORS -> useMaterialColors
         Constants.PREF_BLUR_DESIGN -> isBlurDesign
         Constants.PREF_FLOATING_NAV_BAR -> isFloatingNavBar
         Constants.PREF_COLORFUL_ICON -> colorfulRuleIcon
@@ -37,6 +40,7 @@ class AppearanceSettingsFragment : BaseSettingsFragment() {
     override fun putBoolean(key: String?, value: Boolean) {
       when (key) {
         Constants.PREF_AMOLED_THEME -> settingsViewModel.setAmoledTheme(value)
+        Constants.PREF_MATERIAL_COLORS -> settingsViewModel.setMaterialColors(value)
         Constants.PREF_BLUR_DESIGN -> settingsViewModel.setBlurDesign(value)
         Constants.PREF_FLOATING_NAV_BAR -> settingsViewModel.setFloatingNavBar(value)
         Constants.PREF_COLORFUL_ICON -> settingsViewModel.setColorfulRuleIcon(value)
@@ -78,6 +82,17 @@ class AppearanceSettingsFragment : BaseSettingsFragment() {
         value = appearanceStore.getString(key, value)
       }
     }
+    findPreference<TwoStatePreference>(Constants.PREF_MATERIAL_COLORS)?.isVisible = OsUtils.atLeastS()
+    findPreference<ListPreference>(Constants.PREF_NAVIGATION_EFFECT)?.apply {
+      isVisible = OsUtils.atLeastT()
+      summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
+      setOnPreferenceChangeListener { _, value ->
+        val effect = NavigationEffect.fromKey(value as? String) ?: return@setOnPreferenceChangeListener false
+        settingsViewModel.setNavigationEffect(effect)
+        true
+      }
+    }
+    bindNavigationAppearance(settingsViewModel.appearance)
     findPreference<TwoStatePreference>(Constants.PREF_BLUR_DESIGN)?.isVisible = OsUtils.atLeastT()
     val languagePreference =
       findPreference<ListPreference>(Constants.PREF_LOCALE)?.apply {
@@ -122,7 +137,8 @@ class AppearanceSettingsFragment : BaseSettingsFragment() {
     super.onViewCreated(view, savedInstanceState)
     viewLifecycleOwner.lifecycleScope.launch {
       viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-        settingsViewModel.appearanceValues.collect {
+        settingsViewModel.appearanceValues.collect { settings ->
+          bindNavigationAppearance(settings)
           for (key in TOGGLE_KEYS) {
             findPreference<TwoStatePreference>(key)?.isChecked = appearanceStore.getBoolean(key, false)
           }
@@ -131,8 +147,35 @@ class AppearanceSettingsFragment : BaseSettingsFragment() {
     }
   }
 
+  private fun bindNavigationAppearance(settings: AppearanceSettings) {
+    findPreference<TwoStatePreference>(Constants.PREF_MATERIAL_COLORS)?.setSummary(
+      if (settings.useMaterialColors) R.string.appearance_colors_wallpaper else R.string.appearance_colors_default
+    )
+    findPreference<TwoStatePreference>(Constants.PREF_FLOATING_NAV_BAR)?.setSummary(
+      if (settings.isFloatingNavBar) R.string.floating_nav_bar_summary else R.string.appearance_navigation_classic
+    )
+    findPreference<ListPreference>(Constants.PREF_NAVIGATION_EFFECT)?.apply {
+      val effects = NavigationEffect.entries.filter { it != NavigationEffect.GLASS || settings.isFloatingNavBar }
+      val choicesChanged = entryValues?.size != effects.size
+      entries = effects.map {
+        getString(
+          when (it) {
+            NavigationEffect.OFF -> R.string.appearance_navigation_off
+            NavigationEffect.BLUR -> R.string.appearance_navigation_blur
+            NavigationEffect.GLASS -> R.string.appearance_navigation_glass
+          }
+        )
+      }.toTypedArray()
+      entryValues = effects.map { it.key }.toTypedArray()
+      value = settings.effectiveNavigationEffect.key
+      // ListPreference does not notify the adapter when only the available choices change.
+      if (choicesChanged) rebindVisiblePreference(this)
+    }
+  }
+
   private companion object {
     val TOGGLE_KEYS = listOf(
+      Constants.PREF_MATERIAL_COLORS,
       Constants.PREF_AMOLED_THEME,
       Constants.PREF_BLUR_DESIGN,
       Constants.PREF_FLOATING_NAV_BAR,

@@ -3,7 +3,6 @@ package com.absinthe.libchecker.ui.base
 import android.os.SystemClock
 import android.view.ViewTreeObserver
 import android.widget.ImageView
-import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
 import androidx.test.core.app.ActivityScenario
 import com.absinthe.libchecker.R
@@ -21,21 +20,21 @@ class EmptySearchFeedbackInstrumentedTest {
         val page = activity.supportFragmentManager.findFragmentByTag("f0") as BaseListControllerFragment<*>
         val edits = mutableListOf<String>()
         val delegate = ListSearchDelegate(page) { edits.add(it) }
-        fun restore(): SearchView {
+        fun restore(): ListSearchView {
           val toolbar = Toolbar(activity).apply { inflateMenu(R.menu.app_list_menu) }
           delegate.bind(toolbar.menu, "retained", toolbarExpanded = true, ready = true, suppressIme = false)
           assertTrue(delegate.expanded)
-          return toolbar.menu.findItem(R.id.search).actionView as SearchView
+          return toolbar.menu.findItem(R.id.search).actionView as ListSearchView
         }
 
         val old = restore()
         val current = restore()
         assertEquals("retained", current.query.toString())
-        old.setQuery("stale", false)
-        current.setQuery("edited", false)
-        current.setQuery("", false)
+        old.edit("stale")
+        current.edit("edited")
+        current.edit("")
         delegate.unbind()
-        current.setQuery("detached", false)
+        current.edit("detached")
         assertEquals(listOf("edited", ""), edits)
       }
     }
@@ -58,15 +57,15 @@ class EmptySearchFeedbackInstrumentedTest {
           SystemClock.sleep(50)
         }
         assertTrue("Search must be ready on destination $destination", ready)
-        lateinit var search: SearchView
+        lateinit var search: ListSearchView
         lateinit var icon: ImageView
         scenario.onActivity {
           val item = it.findViewById<Toolbar>(R.id.toolbar).menu.findItem(R.id.search)
           item.expandActionView()
-          search = item.actionView as SearchView
-          search.setQuery("", false)
+          search = item.actionView as ListSearchView
+          search.edit("")
           search.requestFocus()
-          icon = search.findViewById(androidx.appcompat.R.id.search_mag_icon)
+          icon = search.feedbackIcon
         }
         SystemClock.sleep(500)
         var minRotation = 0f
@@ -93,7 +92,7 @@ class EmptySearchFeedbackInstrumentedTest {
           handleTip[0] += icon.paddingLeft
           handleTip[1] += icon.paddingTop
           icon.viewTreeObserver.addOnPreDrawListener(frameObserver)
-          search.setQuery("lc_no_matching_result_7d529", false)
+          search.edit("lc_no_matching_result_7d529")
         }
         SystemClock.sleep(3_000)
         scenario.onActivity {
@@ -101,7 +100,7 @@ class EmptySearchFeedbackInstrumentedTest {
           assertTrue("Icon must rotate left on destination $destination: $minRotation", minRotation < -4f)
           assertTrue("Icon must rotate right on destination $destination: $maxRotation", maxRotation > 4f)
           assertEquals(0f, icon.rotation, 0f)
-          search.setQuery("", false)
+          search.edit("")
         }
         val clearDeadline = SystemClock.uptimeMillis() + 800
         while (SystemClock.uptimeMillis() < clearDeadline) {

@@ -711,12 +711,12 @@ class LibReferenceTreemapInstrumentedTest {
         nav.getLocationOnScreen(chromeLocation)
         if (nav.width > nav.height) assertTrue("Tree ends above navigation", treeLocation[1] + tree.height <= chromeLocation[1])
         val item = activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu.findItem(R.id.search)
-        (item.actionView as androidx.appcompat.widget.SearchView).setQuery("libchecker-no-such-reference-917263", false)
+        (item.actionView as com.absinthe.libchecker.ui.base.ListSearchView).edit("libchecker-no-such-reference-917263")
       }
       awaitState { fragment.binding.treemapEmpty.isShown }
       instrumentation.runOnMainSync {
         val item = activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu.findItem(R.id.search)
-        (item.actionView as androidx.appcompat.widget.SearchView).setQuery("", false)
+        (item.actionView as com.absinthe.libchecker.ui.base.ListSearchView).edit("")
       }
       awaitState { fragment.binding.treemap.isShown && !fragment.binding.treemapEmpty.isShown }
       // Search intentionally resets the data set. Verify position retention on a pure mode switch.

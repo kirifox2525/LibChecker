@@ -49,6 +49,7 @@ import com.absinthe.libchecker.utils.timber.ReleaseTree
 import com.absinthe.libchecker.utils.timber.ThreadAwareDebugTree
 import com.absinthe.libraries.utils.utils.Utility
 import com.google.android.material.color.DynamicColors
+import com.google.android.material.color.DynamicColorsOptions
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -116,7 +117,10 @@ class LibCheckerApp : Application() {
       AppCompatDelegate.setApplicationLocales(LocaleListCompat.create(appearance.currentLocale))
     }
     AppCompatDelegate.setDefaultNightMode(NightModeResolver.resolve(appearance.darkMode))
-    DynamicColors.applyToActivitiesIfAvailable(this)
+    DynamicColors.applyToActivitiesIfAvailable(
+      this,
+      DynamicColorsOptions.Builder().setPrecondition { _, _ -> appearance.useMaterialColors }.build()
+    )
     initSplitController()
 
     SingletonImageLoader.setSafe {

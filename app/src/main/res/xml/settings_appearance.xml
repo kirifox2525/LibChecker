@@ -12,6 +12,12 @@
 
   <androidx.preference.SwitchPreferenceCompat
     app:defaultValue="false"
+    app:icon="@drawable/ic_color_palette"
+    app:key="materialColors"
+    app:title="@string/appearance_material_colors" />
+
+  <androidx.preference.SwitchPreferenceCompat
+    app:defaultValue="false"
     app:icon="@drawable/ic_theme_amoled"
     app:key="amoledTheme"
     app:summary="@string/amoled_theme_summary"
@@ -45,6 +51,12 @@
     app:key="floatingNavBar"
     app:summary="@string/floating_nav_bar_summary"
     app:title="@string/floating_nav_bar" />
+
+  <androidx.preference.ListPreference
+    app:icon="@drawable/ic_blur"
+    app:key="navigationEffect"
+    app:persistent="false"
+    app:title="@string/appearance_navigation_effect" />
 
   <androidx.preference.SwitchPreferenceCompat
     app:defaultValue="false"

@@ -150,6 +150,23 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
   var blurEnabled: Boolean = false
     private set
 
+  // Null inherits the previous global blur behavior until the user makes a choice.
+  private var navigationBlurOverride: Boolean? = null
+  private var glassRequested = false
+  private var glass: NavigationGlass? = null
+  internal val navigationBlurEnabled get() = navigationBlurOverride ?: blurEnabled
+  internal val navigationGlassEnabled get() = glassRequested && floatingNavProgress == 1f && navigationBlurEnabled
+
+  internal fun setNavigationEffect(blur: Boolean?, glassEnabled: Boolean) {
+    if (navigationBlurOverride == blur && glassRequested == glassEnabled) return
+    navigationBlurOverride = blur
+    glassRequested = glassEnabled
+    if (!glassEnabled) glass = null
+    if (!navigationBlurEnabled) navigationBackdrop.clear()
+    updateBarVisuals()
+    invalidate()
+  }
+
   fun setBlurEnabled(enabled: Boolean, onTransitionEnd: () -> Unit = {}) {
     val targetProgress = if (enabled) 1f else 0f
     if (blurAnimator == null && blurEnabled == enabled && blurProgress == targetProgress) {
@@ -216,7 +233,7 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
   fun setFloatingNavProgress(progress: Float) {
     if (floatingNavProgress == progress) return
     floatingNavProgress = progress
-    if (blurEnabled) {
+    if (navigationBlurEnabled) {
       val density = resources.displayMetrics.density
       originalNavElevation = (3f - 2f * progress) * density
       updateBarVisuals()
@@ -272,7 +289,7 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
   }
 
   override fun dispatchDraw(canvas: Canvas) {
-    if (!shouldUseRenderNodeBlur(blurEnabled, canvas.isHardwareAccelerated)) {
+    if (!shouldUseRenderNodeBlur(blurEnabled || navigationBlurEnabled, canvas.isHardwareAccelerated)) {
       super.dispatchDraw(canvas)
       return
     }
@@ -303,12 +320,12 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     }
 
     capturedContent?.let { content ->
-      if (appbar != null && appbar.visibility == VISIBLE && appbar.height > 0) {
+      if (blurEnabled && appbar != null && appbar.visibility == VISIBLE && appbar.height > 0) {
         val appbarSource = obtainAppbarSourceNode(content, appbar.bottom + appbarBlurOffsetPx.roundToInt())
         drawAppbarBlur(canvas, appbarSource)
       }
-      if (navView != null && navView.alpha > 0f) {
-        val navSource = if (BackdropBlurCompat.isSupported) content else obtainNavDownsampleNode(content)
+      if (navigationBlurEnabled && navView != null && navView.alpha > 0f) {
+        val navSource = if (BackdropBlurCompat.isSupported && !navigationGlassEnabled) content else obtainNavDownsampleNode(content)
         drawNavBlur(canvas, navSource, navView)
       }
     }
@@ -316,7 +333,7 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     edgeLightLayer?.let { drawVisibleChild(canvas, it) }
     appbar?.let { drawChild(canvas, it, drawingTime) }
     navigation?.let {
-      val floatingBottom = it is BottomNavigationView && floatingNavProgress > 0f
+      val floatingBottom = navigationBlurEnabled && it is BottomNavigationView && floatingNavProgress > 0f
       canvas.withSave {
         // The translucent navigation background must not receive its own shadow.
         if (floatingBottom) clipOutPath(navClipPath)
@@ -660,6 +677,17 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     right: Float,
     bottom: Float
   ) {
+    if (navigationGlassEnabled) {
+      val lens = glass ?: NavigationGlass().also { glass = it }
+      lens.draw(canvas, source, navBackdropContentOffset, left, top, right - left, bottom - top)
+      val tint = obtainScrimPaint()
+      tint.shader = null
+      tint.style = Paint.Style.FILL
+      tint.blendMode = BlendMode.SRC_OVER
+      tint.color = (blurSurfaceColor and 0x00FFFFFF) or (if (isNightMode) 0x77000000 else 0x55000000)
+      canvas.drawRect(left, top, right, bottom, tint)
+      return
+    }
     // Filter before adding the tint: otherwise the opaque base fill hides the backdrop.
     if (!navigationBackdrop.draw(
         canvas,
@@ -773,11 +801,12 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     val backgroundAlpha = blurBackgroundAlpha(blurProgress)
     findViewById<AppBarLayout>(R.id.appbar)?.background?.alpha = backgroundAlpha
     findViewById<View>(R.id.nav_view)?.let { navView ->
-      navView.background?.alpha = backgroundAlpha
+      val navProgress = navigationBlurOverride?.let { if (it) 1f else 0f } ?: blurProgress
+      navView.background?.alpha = blurBackgroundAlpha(navProgress)
       val elevationDp = if (isNightMode && navView is BottomNavigationView) 6f else 1f
       val floatingElevation = elevationDp * resources.displayMetrics.density * floatingNavProgress
-      navView.elevation = originalNavElevation * (1f - blurProgress) + floatingElevation * blurProgress
-      (navView as? FloatingNavigationBar)?.setBlurProgress(blurProgress)
+      navView.elevation = originalNavElevation * (1f - navProgress) + floatingElevation * navProgress
+      (navView as? FloatingNavigationBar)?.setBlurProgress(navProgress)
     }
     findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)?.background?.alpha = backgroundAlpha
   }
@@ -790,6 +819,7 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     appbarMaskAnimator?.cancel()
     appbarMaskAnimator = null
     navigationBackdrop.clear()
+    glass = null
     contentNode = null
     appbarSourceNode = null
     navDownsampleNode = null

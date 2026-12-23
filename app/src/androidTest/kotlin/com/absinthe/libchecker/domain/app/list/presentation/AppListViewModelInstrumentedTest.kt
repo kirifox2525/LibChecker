@@ -4,7 +4,6 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.net.Uri
 import android.os.SystemClock
-import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ActivityScenario
@@ -32,6 +31,7 @@ import com.absinthe.libchecker.domain.app.sync.AppListSnapshots
 import com.absinthe.libchecker.domain.app.sync.SyncAppListChangesUseCase
 import com.absinthe.libchecker.domain.home.ui.MainActivity
 import com.absinthe.libchecker.ui.adapter.AppAdapter
+import com.absinthe.libchecker.ui.base.ListSearchView
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineStart
@@ -267,11 +267,11 @@ class AppListViewModelInstrumentedTest {
         assertTrue("Package must be visible before filtering: $query", rows.any { it.packageName == query })
         val item = activity.findViewById<Toolbar>(R.id.toolbar).menu.findItem(R.id.search)
         item.expandActionView()
-        (item.actionView as SearchView).setQuery(query, false)
+        (item.actionView as ListSearchView).edit(query)
       }
       fun matches(activity: MainActivity, adapter: AppAdapter): Boolean {
         val item = activity.findViewById<Toolbar>(R.id.toolbar).menu.findItem(R.id.search) ?: return false
-        return item.isActionViewExpanded && (item.actionView as? SearchView)?.query?.toString() == query &&
+        return item.isActionViewExpanded && (item.actionView as? ListSearchView)?.query?.toString() == query &&
           activity.getViewModel<AppListViewModel>().searchQuery.value == query &&
           adapter.data.any { it.packageName == query } &&
           adapter.data.all { it.packageName.contains(query, true) || it.label.contains(query, true) }
@@ -282,12 +282,12 @@ class AppListViewModelInstrumentedTest {
 
       scenario.onActivity { activity ->
         val item = activity.findViewById<Toolbar>(R.id.toolbar).menu.findItem(R.id.search)
-        (item.actionView as SearchView).setQuery("", false)
+        (item.actionView as ListSearchView).edit("")
       }
       scenario.recreate()
       scenario.awaitList { activity, adapter ->
         val item = activity.findViewById<Toolbar>(R.id.toolbar).menu.findItem(R.id.search)
-        item?.isActionViewExpanded == true && (item.actionView as SearchView).query.isEmpty() &&
+        item?.isActionViewExpanded == true && (item.actionView as ListSearchView).query.isEmpty() &&
           adapter.data.isNotEmpty() && adapter.highlightText.isEmpty()
       }
     }

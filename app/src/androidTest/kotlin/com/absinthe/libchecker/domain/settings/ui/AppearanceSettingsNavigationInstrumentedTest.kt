@@ -3,13 +3,13 @@ package com.absinthe.libchecker.domain.settings.ui
 import android.content.Intent
 import android.os.SystemClock
 import android.view.View
-import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.TwoStatePreference
@@ -26,7 +26,9 @@ import com.absinthe.libchecker.domain.app.list.ui.AppListFragment
 import com.absinthe.libchecker.domain.app.sync.AppListSyncCoordinator
 import com.absinthe.libchecker.domain.home.ui.MainActivity
 import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
+import com.absinthe.libchecker.domain.settings.repository.NavigationEffect
 import com.absinthe.libchecker.domain.snapshot.track.ui.TrackActivity
+import com.absinthe.libchecker.ui.base.ListSearchView
 import com.absinthe.libchecker.ui.base.ThemeTransitionController
 import com.absinthe.libchecker.view.app.BlurCoordinatorLayout
 import com.absinthe.libchecker.view.app.FloatingNavigationBar
@@ -133,6 +135,8 @@ class AppearanceSettingsNavigationInstrumentedTest {
         scenario.await { it.currentSettings() is AppearanceSettingsFragment }
         fun matches(activity: MainActivity, blur: Boolean, floating: Boolean): Boolean {
           val settings = activity.currentSettings() ?: return false
+          val effects = settings.findPreference<ListPreference>(Constants.PREF_NAVIGATION_EFFECT) ?: return false
+          if ((effects.findIndexOfValue(NavigationEffect.GLASS.key) >= 0) != floating) return false
           return settings.findPreference<TwoStatePreference>(Constants.PREF_BLUR_DESIGN)?.isChecked == blur &&
             settings.findPreference<TwoStatePreference>(Constants.PREF_FLOATING_NAV_BAR)?.isChecked == floating &&
             (activity.findViewById<View>(R.id.container) as? BlurCoordinatorLayout)?.blurEnabled == blur &&
@@ -148,9 +152,21 @@ class AppearanceSettingsNavigationInstrumentedTest {
         appearanceSettings.isFloatingNavBar = original.isFloatingNavBar
         scenario.moveToState(Lifecycle.State.RESUMED)
         scenario.await { matches(it, original.isBlurDesign, original.isFloatingNavBar) }
+        appearanceSettings.isBlurDesign = false
+        appearanceSettings.isFloatingNavBar = true
+        appearanceSettings.navigationEffect = NavigationEffect.GLASS
+        scenario.await {
+          matches(it, false, true) && it.findViewById<BlurCoordinatorLayout>(R.id.container).navigationGlassEnabled
+        }
+        appearanceSettings.isFloatingNavBar = false
+        scenario.await {
+          val container = it.findViewById<BlurCoordinatorLayout>(R.id.container)
+          matches(it, false, false) && container.navigationBlurEnabled && !container.navigationGlassEnabled
+        }
         scenario.onActivity { assertEquals(identity, System.identityHashCode(it)) }
       }
     } finally {
+      appearanceSettings.navigationEffect = original.navigationEffect
       appearanceSettings.isBlurDesign = original.isBlurDesign
       appearanceSettings.isFloatingNavBar = original.isFloatingNavBar
     }
@@ -293,7 +309,7 @@ class AppearanceSettingsNavigationInstrumentedTest {
       scenario.onActivity { activity ->
         val search = activity.binding.toolbar.menu.findItem(R.id.search)
         search.expandActionView()
-        (search.actionView as SearchView).setQuery(query, false)
+        (search.actionView as ListSearchView).edit(query)
       }
       fun page(activity: MainActivity) = activity.supportFragmentManager.fragments.filterIsInstance<AppListFragment>().single()
       scenario.await { activity ->

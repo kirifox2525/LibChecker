@@ -19,6 +19,7 @@ import com.absinthe.libchecker.data.statistics.GlobalChartSettingsRepository
 import com.absinthe.libchecker.data.statistics.GlobalLibReferenceSettingsRepository
 import com.absinthe.libchecker.domain.app.detail.presentation.MODE_SORT_BY_SIZE
 import com.absinthe.libchecker.domain.app.model.FileSizeFormatter
+import com.absinthe.libchecker.domain.settings.repository.NavigationEffect
 import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.produceIn
@@ -44,6 +45,8 @@ class SettingsRepositoriesInstrumentedTest {
       assertEquals(null, defaults.localeTag)
       assertFalse(defaults.isAmoledTheme || defaults.isBlurDesign || defaults.isFloatingNavBar)
       assertTrue(defaults.colorfulRuleIcon)
+      assertFalse(defaults.useMaterialColors)
+      assertEquals(NavigationEffect.OFF, defaults.effectiveNavigationEffect)
       assertTrue("Reading defaults must not persist them", preferences.all.isEmpty())
 
       withTimeout(5000) {
@@ -53,6 +56,7 @@ class SettingsRepositoriesInstrumentedTest {
         assertEquals(defaults, second.receive())
         repository.isBlurDesign = true
         val blurred = defaults.copy(isBlurDesign = true)
+        assertEquals(NavigationEffect.BLUR, repository.appearance.effectiveNavigationEffect)
         assertEquals(blurred, first.receive())
         assertEquals(blurred, second.receive())
         assertTrue(preferences.getBoolean(Constants.PREF_BLUR_DESIGN, false))
@@ -74,6 +78,18 @@ class SettingsRepositoriesInstrumentedTest {
         assertFalse(repository.isBlurDesign)
         assertEquals(stored.copy(isBlurDesign = false), repository.appearanceValues.first())
         assertEquals(repository.appearance, GlobalAppearanceSettingsRepository(preferences).appearance)
+        repository.navigationEffect = NavigationEffect.GLASS
+        repository.useMaterialColors = true
+        val reopened = GlobalAppearanceSettingsRepository(preferences)
+        assertTrue(reopened.appearance.useMaterialColors)
+        assertEquals(NavigationEffect.GLASS, reopened.appearance.effectiveNavigationEffect)
+        reopened.isFloatingNavBar = false
+        assertEquals(NavigationEffect.BLUR, repository.appearance.effectiveNavigationEffect)
+        reopened.isFloatingNavBar = true
+        assertEquals(NavigationEffect.GLASS, repository.appearance.effectiveNavigationEffect)
+        reopened.navigationEffect = NavigationEffect.OFF
+        reopened.isBlurDesign = true
+        assertEquals(NavigationEffect.OFF, repository.appearanceValues.first().effectiveNavigationEffect)
         preferences.edit { preferences.all.keys.forEach(::remove) }
         assertEquals(defaults, repository.appearanceValues.first())
       }
