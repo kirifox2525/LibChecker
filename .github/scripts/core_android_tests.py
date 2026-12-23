@@ -33,6 +33,7 @@ COMMON = (
     "view.drawable.G2ComponentRenderingInstrumentedTest#chipsAndSegmentedControlsDrawAtCompactAndExpandedWidths",
     "utils.elf.NativeArchiveRegressionTest",
     "domain.home.HomeSearchJourneyTest",
+    "domain.home.MiuixInteropInstrumentedTest",
     "domain.home.RecentVisitsInstrumentedTest#pressingACachedShortcutSurvivesARefreshUntilRelease",
     "domain.home.RecentVisitsInstrumentedTest#accessibleLongPressReloadsPinsChangedWhileThePopupWasClosed",
     "domain.app.sync.SyncAppListChangesInstrumentedTest",

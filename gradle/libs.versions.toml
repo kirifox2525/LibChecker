@@ -1,7 +1,9 @@
 [versions]
 agp = "9.5.3"
 aboutlibraries = "15.3.0"
+androidX-activity = "1.13.0"
 androidX-annotation = "1.11.0"
+androidX-compose-bom = "2026.12.00"
 androidX-lifecycle = "2.11.1"
 androidX-room3 = "3.0.3"
 androidX-benchmark = "1.5.0"
@@ -14,6 +16,7 @@ hiddenApiRefine = "4.4.0"
 kotlin = "2.5.0"
 ktlint = "1.8.0"
 koin-bom = "4.2.2"
+miuix = "0.9.5-rc06"
 protoc = "4.37.0"
 shizuku = "13.1.5"
 spotless = "8.12.0"
@@ -27,6 +30,7 @@ android-test = { id = "com.android.test", version.ref = "agp" }
 firebase-crashlytics = { id = "com.google.firebase.crashlytics", version = "3.0.8" }
 gms = { id = "com.google.gms.google-services", version = "4.6.0" }
 hiddenApiRefine = { id = "dev.rikka.tools.refine", version.ref = "hiddenApiRefine" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version = "2.3.16" }
 androidX-room3 = { id = "androidx.room3", version.ref = "androidX-room3" }
@@ -48,7 +52,8 @@ koin-bom = { module = "io.insert-koin:koin-bom", version.ref = "koin-bom" }
 koin-android = { module = "io.insert-koin:koin-android" }
 
 androidX-appcompat = "androidx.appcompat:appcompat:1.8.0"
-androidX-activity = "androidx.activity:activity:1.13.0"
+androidX-activity = { module = "androidx.activity:activity", version.ref = "androidX-activity" }
+androidX-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidX-activity" }
 androidX-annotation = { module = "androidx.annotation:annotation", version.ref = "androidX-annotation" }
 androidX-annotation-jvm = { module = "androidx.annotation:annotation-jvm", version.ref = "androidX-annotation" }
 androidX-appfunctions = { module = "androidx.appfunctions:appfunctions", version.ref = "androidX-appfunctions" }
@@ -56,10 +61,16 @@ androidX-appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-
 androidX-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "androidX-benchmark" }
 androidX-browser = "androidx.browser:browser:1.10.0"
 androidX-collection = { module = "androidx.collection:collection", version.ref = "androidX-collection" }
+androidX-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "androidX-compose-bom" }
+androidX-compose-foundation = { module = "androidx.compose.foundation:foundation" }
+androidX-compose-runtime = { module = "androidx.compose.runtime:runtime" }
+androidX-compose-ui = { module = "androidx.compose.ui:ui" }
+androidX-compose-test = { module = "androidx.compose.ui:ui-test-junit4" }
 androidX-constraintLayout = "androidx.constraintlayout:constraintlayout:2.2.2"
 androidX-coordinatorLayout = "androidx.coordinatorlayout:coordinatorlayout:1.1.0"
 androidX-core = "androidx.core:core:1.20.0"
 androidX-fragment = "androidx.fragment:fragment:1.9.2"
+androidX-lifecycle-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidX-lifecycle" }
 androidX-lifecycle-service = { module = "androidx.lifecycle:lifecycle-service", version.ref = "androidX-lifecycle" }
 androidX-lifecycle-viewModel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "androidX-lifecycle" }
 androidX-preference = "androidx.preference:preference:1.2.1"
@@ -98,6 +109,7 @@ appIconLoader = { module = "me.zhanghai.android.appiconloader:appiconloader", ve
 brvah = "io.github.cymchad:BaseRecyclerViewAdapterHelper4:4.4.2"
 coil = { module = "io.coil-kt.coil3:coil", version.ref = "coil" }
 coil-cacheControl = { module = "io.coil-kt.coil3:coil-network-cache-control", version.ref = "coil" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 coil-svg = { module = "io.coil-kt.coil3:coil-svg", version.ref = "coil" }
 commons-io = "commons-io:commons-io:2.22.0"
@@ -109,6 +121,9 @@ firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }
 firebase-sessions = { module = "com.google.firebase:firebase-sessions", version = { strictly = "4.0.2" } }
 hiddenApiBypass = "org.lsposed.hiddenapibypass:hiddenapibypass:6.2"
 lc-rules = "com.github.LibChecker:LibChecker-Rules-Bundle:48"
+miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
+miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
+miuix-icons = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol", version.ref = "miuix" }
 mpAndroidChart = "com.github.PhilJay.MPAndroidChart:MPChartLib:4.0.1"
 timber = "com.jakewharton.timber:timber:5.0.1"
 zhaobozhen-axml = { module = "com.github.zhaobozhen.libraries:axml", version.ref = "zhaobozhen" }

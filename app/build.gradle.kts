@@ -3,6 +3,7 @@ import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 
 plugins {
   alias(libs.plugins.android.application)
+  alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.kotlin.parcelize)
   alias(libs.plugins.protobuf)
   alias(libs.plugins.hiddenApiRefine)
@@ -56,6 +57,7 @@ android {
   buildFeatures {
     aidl = true
     buildConfig = true
+    compose = true
     viewBinding = true
   }
 
@@ -169,7 +171,17 @@ dependencies {
   implementation(libs.bundles.androidX.lifecycle)
   implementation(libs.androidX.room3.runtime)
   implementation(libs.google.material)
+  implementation(platform(libs.androidX.compose.bom))
+  implementation(libs.androidX.compose.runtime)
+  implementation(libs.androidX.compose.ui)
+  implementation(libs.androidX.compose.foundation)
+  implementation(libs.androidX.activity.compose)
+  implementation(libs.androidX.lifecycle.compose)
+  implementation(libs.miuix.ui)
+  implementation(libs.miuix.preference)
+  implementation(libs.miuix.icons)
   implementation(libs.bundles.coil)
+  implementation(libs.coil.compose)
   implementation(libs.square.okHttp)
   implementation(libs.square.okio)
   implementation(libs.bundles.retrofit)
@@ -197,6 +209,8 @@ dependencies {
   add(rulesBundleTestData.name, libs.lc.rules)
   testImplementation(libs.archunit)
   testImplementation(libs.junit)
+  androidTestImplementation(platform(libs.androidX.compose.bom))
+  androidTestImplementation(libs.androidX.compose.test)
   androidTestImplementation(libs.androidX.room3.testing)
   androidTestImplementation(libs.androidX.test.ext.junit)
   androidTestImplementation(libs.androidX.test.runner)
