@@ -33,7 +33,11 @@ COMMON = (
     "view.drawable.G2ComponentRenderingInstrumentedTest#chipsAndSegmentedControlsDrawAtCompactAndExpandedWidths",
     "utils.elf.NativeArchiveRegressionTest",
     "domain.home.HomeSearchJourneyTest",
+    "domain.settings.ui.FloatingNavigationPreferenceInstrumentedTest#classicAndFloatingKeepSelectionWhenToggled",
     "domain.home.MiuixInteropInstrumentedTest",
+    "domain.app.detail.ui.DetailMiuixJourneyInstrumentedTest",
+    "domain.app.detail.ui.view.DetailsTitleAccessibilityInstrumentedTest#onlyTheSplitSizeOpensTheSheetEvenAfterRebinding",
+    "ui.app.PermissionInfoBottomSheetInstrumentedTest",
     "domain.home.RecentVisitsInstrumentedTest#pressingACachedShortcutSurvivesARefreshUntilRelease",
     "domain.home.RecentVisitsInstrumentedTest#accessibleLongPressReloadsPinsChangedWhileThePopupWasClosed",
     "domain.app.sync.SyncAppListChangesInstrumentedTest",
@@ -123,6 +127,7 @@ def selectors(api):
         suites.append("domain.statistics.reference.usecase.NativeLibScanReuseInstrumentedTest#frozenReferencesRejectForeignSplitsAndRetryRepairedLibraries")
         suites.append("domain.statistics.reference.usecase.NativeLibScanReuseInstrumentedTest#missingActionIsRetriedAfterManifestRepairWithoutRescanning")
     if api >= 33:
+        suites.append("domain.settings.ui.FloatingNavigationPreferenceInstrumentedTest#stockTabsStayInteractiveWhenBlurAndGlassChange")
         suites.append("domain.settings.ui.AppearanceSettingsNavigationInstrumentedTest#repositoryWritesUpdateVisibleControlsAndStoppedHomeWithoutRecreation")
     if api >= 36:
         suites.append("appfunctions.AppFunctionQueriesTest")

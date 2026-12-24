@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -24,8 +25,11 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.absinthe.libchecker.R
+import com.absinthe.libchecker.domain.home.homeTab
 import com.absinthe.libchecker.domain.home.model.HomeToolbarTitleState
+import com.absinthe.libchecker.domain.home.presentation.HomeDestination
 import com.absinthe.libchecker.domain.home.ui.MainActivity
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -76,8 +80,9 @@ class HomeToolbarTitleViewInstrumentedTest {
   @Test
   fun tabsFollowPagerAndExpandedSearchReceivesEdits() {
     val home = compose.activity
-    for ((index, name) in listOf(3 to "SETTINGS", 2 to "SNAPSHOT", 1 to "STATISTICS", 0 to "APP_LIST")) {
-      val tab = compose.onNodeWithTag("home_" + name)
+    for (destination in HomeDestination.entries.asReversed()) {
+      val index = destination.ordinal
+      val tab = compose.homeTab(destination)
       tab.assertIsDisplayed().performClick()
       compose.waitUntil(10000) { compose.runOnIdle { home.binding.viewpager.currentItem == index && home.binding.viewpager.alpha == 1f } }
       tab.assertIsSelected()
@@ -92,7 +97,12 @@ class HomeToolbarTitleViewInstrumentedTest {
     val field = compose.onNodeWithTag("home_search")
     field.assertIsDisplayed().performTextReplacement("android")
     assertEquals("android", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    val title = compose.onNodeWithTag("home_title")
+    if (home.binding.navView is BottomNavigationView) {
+      compose.waitUntil(5_000) { !title.isDisplayed() }
+    }
     compose.runOnIdle { home.binding.toolbar.collapseActionView() }
     field.assertDoesNotExist()
+    if (home.binding.navView is BottomNavigationView) compose.waitUntil(5_000) { title.isDisplayed() }
   }
 }

@@ -99,19 +99,7 @@ class DetailsTitleView(
   fun setAbiLabels(abis: List<AbiLabelNode>, tintAbiLabels: Boolean) {
     abiLabelsLayout.removeAllViews()
     abis.forEach {
-      val res = when (it.abi) {
-        Constants.ARMV8 -> R.drawable.ic_abi_label_arm64_v8a
-        Constants.ARMV7 -> R.drawable.ic_abi_label_armeabi_v7a
-        Constants.ARMV5 -> R.drawable.ic_abi_label_armeabi
-        Constants.X86_64 -> R.drawable.ic_abi_label_x86_64
-        Constants.X86 -> R.drawable.ic_abi_label_x86
-        Constants.MIPS64 -> R.drawable.ic_abi_label_mips64
-        Constants.MIPS -> R.drawable.ic_abi_label_mips
-        Constants.RISCV64 -> R.drawable.ic_abi_label_riscv64
-        Constants.RISCV32 -> R.drawable.ic_abi_label_riscv32
-        Constants.MULTI_ARCH -> R.drawable.ic_abi_label_multi_arch
-        else -> throw IllegalArgumentException("wrong abi label")
-      }
+      val res = detailAbiIcon(it.abi)
       val view = ImageView(context).also { v ->
         v.layoutParams = MarginLayoutParams(42.dp, 28.dp).apply {
           marginEnd = 4.dp
@@ -237,4 +225,18 @@ private class ExtraInfoTextView(context: Context) : AppCompatTextView(context) {
     }
     return super.onTouchEvent(event)
   }
+}
+
+internal fun detailAbiIcon(abi: Int): Int = when (abi) {
+  Constants.ARMV8 -> R.drawable.ic_abi_label_arm64_v8a
+  Constants.ARMV7 -> R.drawable.ic_abi_label_armeabi_v7a
+  Constants.ARMV5 -> R.drawable.ic_abi_label_armeabi
+  Constants.X86_64 -> R.drawable.ic_abi_label_x86_64
+  Constants.X86 -> R.drawable.ic_abi_label_x86
+  Constants.MIPS64 -> R.drawable.ic_abi_label_mips64
+  Constants.MIPS -> R.drawable.ic_abi_label_mips
+  Constants.RISCV64 -> R.drawable.ic_abi_label_riscv64
+  Constants.RISCV32 -> R.drawable.ic_abi_label_riscv32
+  Constants.MULTI_ARCH -> R.drawable.ic_abi_label_multi_arch
+  else -> throw IllegalArgumentException("wrong abi label")
 }

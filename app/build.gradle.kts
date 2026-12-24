@@ -178,6 +178,7 @@ dependencies {
   implementation(libs.androidX.activity.compose)
   implementation(libs.androidX.lifecycle.compose)
   implementation(libs.miuix.ui)
+  implementation(libs.miuix.glass)
   implementation(libs.miuix.preference)
   implementation(libs.miuix.icons)
   implementation(libs.bundles.coil)

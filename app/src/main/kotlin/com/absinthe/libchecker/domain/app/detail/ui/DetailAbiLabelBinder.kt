@@ -4,11 +4,11 @@ import androidx.fragment.app.FragmentActivity
 import com.absinthe.libchecker.domain.app.detail.abi.AppDetailAbiLabelData
 import com.absinthe.libchecker.domain.app.detail.feature.multiArchFeatureDialogSpec
 import com.absinthe.libchecker.domain.app.detail.ui.adapter.node.AbiLabelNode
-import com.absinthe.libchecker.domain.app.detail.ui.view.DetailsTitleView
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailHeaderView
 
 class DetailAbiLabelBinder(
   private val activity: FragmentActivity,
-  private val detailsTitleView: DetailsTitleView,
+  private val detailsTitleView: DetailHeaderView,
   private val tintAbiLabels: () -> Boolean
 ) {
   fun bind(abiLabelData: AppDetailAbiLabelData) {
@@ -27,11 +27,6 @@ class DetailAbiLabelBinder(
       )
     }
 
-    if (abiLabelsList.isNotEmpty()) {
-      detailsTitleView.setAbiLabels(
-        abiLabelsList,
-        tintAbiLabels = tintAbiLabels()
-      )
-    }
+    detailsTitleView.setAbiLabels(abiLabelsList, tintAbiLabels())
   }
 }

@@ -2,7 +2,6 @@ package com.absinthe.libchecker.domain.app.detail.ui
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.TransitionDrawable
 import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -28,7 +27,7 @@ import com.absinthe.libchecker.domain.app.detail.ui.adapter.LibStringAdapter
 import com.absinthe.libchecker.domain.app.detail.ui.base.BaseDetailFragment
 import com.absinthe.libchecker.domain.app.detail.ui.impl.DetailListFragment
 import com.absinthe.libchecker.domain.app.detail.ui.impl.NativeAnalysisFragment
-import com.absinthe.libchecker.view.app.EmptyListView
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailPageFeedbackView
 import com.absinthe.libchecker.view.app.ResourcePreviewButton
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -232,7 +231,7 @@ class DetailViewLifecycleInstrumentedTest {
   fun highlightFollowsNameAcrossDiffAndRecreationWithoutFullRefresh() {
     val tab = NativeAnalysisFragment.newInstance("")
     var fullRefreshes = 0
-    fun highlighted(index: Int) = tab.getRecyclerView().findViewHolderForAdapterPosition(index)?.itemView?.background is TransitionDrawable
+    fun highlighted(index: Int) = tab.getRecyclerView().findViewHolderForAdapterPosition(index)?.itemView?.isActivated == true
     main {
       model.contentState.nativeLibItems.value = listOf(item("target"))
       manager.beginTransaction().add(android.R.id.content, tab).commitNow()
@@ -263,7 +262,7 @@ class DetailViewLifecycleInstrumentedTest {
     val extra = object : RecyclerView.ItemDecoration() {}
     fun message(): String {
       val adapter = tab.getRecyclerView().adapter as LibStringAdapter
-      return (adapter.stateView as EmptyListView).text.text.toString()
+      return (adapter.stateView as DetailPageFeedbackView).let { it.context.getString(it.messageRes) }
     }
     main {
       manager.beginTransaction().add(android.R.id.content, tab).commitNow()

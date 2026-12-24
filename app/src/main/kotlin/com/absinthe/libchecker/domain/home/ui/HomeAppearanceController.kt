@@ -62,7 +62,7 @@ internal class HomeAppearanceController(private val binding: ActivityMainBinding
     if (!OsUtils.atLeastT() || binding.navView !is BottomNavigationView) return
     val container = blurContainer ?: return
     container.setNavigationEffect(effect?.let { it != NavigationEffect.OFF }, effect == NavigationEffect.GLASS)
-    if (!container.navigationBlurEnabled) navigation.restoreAfterBlur()
+    navigation.updateBackdrop()
   }
 
   fun applySettings(settings: AppearanceSettings) {
@@ -101,16 +101,17 @@ internal class HomeAppearanceController(private val binding: ActivityMainBinding
     val contentUnderlaps = appBar.isListItemUnderAppbar()
     val container = installBlurContainer()
     container?.setAppbarContentUnderlap(contentUnderlaps)
-    if (container != null) navigation.prepareBlurChange(enabled, container)
+    if (container != null) navigation.prepareBlurChange(container)
     if (!enabled && container != null) {
       container.setBlurEnabled(false) transitionEnd@{
         if (blurContainer !== container) return@transitionEnd
-        navigation.restoreAfterBlur()
+        navigation.updateBackdrop()
         finishLayoutTransition(false)
       }
       return
     }
     container?.setBlurEnabled(enabled)
+    navigation.updateBackdrop()
     finishLayoutTransition(container?.blurEnabled == true)
   }
 
@@ -151,5 +152,6 @@ internal class HomeAppearanceController(private val binding: ActivityMainBinding
     parent.removeViewAt(index)
     parent.addView(to, index)
     to.bringChildToFront(binding.appbar)
+    if (binding.navView.parent === to) to.bringChildToFront(binding.navView)
   }
 }

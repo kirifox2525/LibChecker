@@ -1,81 +1,91 @@
 package com.absinthe.libchecker.ui.app
 
-import android.view.View
-import android.view.ViewGroup
-import android.widget.TextView
-import androidx.appcompat.view.ContextThemeWrapper
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
+import android.widget.FrameLayout
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ActivityScenario
 import com.absinthe.libchecker.R
 import com.absinthe.libchecker.domain.app.detail.model.PermissionDetailBottomSheetState
 import com.absinthe.libchecker.domain.app.detail.model.PermissionDetailContent
-import com.absinthe.libchecker.domain.app.detail.ui.view.PermissionInfoBottomSheetView
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import com.absinthe.libchecker.domain.app.detail.ui.dialog.bindPermission
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailFactsSheet
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
+import com.absinthe.libchecker.domain.snapshot.track.ui.TrackActivity
+import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
+import org.koin.core.context.GlobalContext
 
-@RunWith(AndroidJUnit4::class)
 class PermissionInfoBottomSheetInstrumentedTest {
+  @get:Rule val compose = createEmptyComposeRule()
 
   @Test
-  fun loadingThenContentThenLoadingClearsTextAndAccessibility() = withView { view ->
-    val context = view.context
-    view.bind(PermissionDetailBottomSheetState.Loading(PERMISSION))
-    assertTrue(view.texts().contains(PERMISSION))
-    assertTrue(view.texts().contains(context.getString(R.string.loading)))
-    assertFalse(view.accessibleText().contains(context.getString(R.string.not_found)))
+  fun loadingThenContentThenLoadingClearsTextAndAccessibility() = withSheet { sheet ->
+    show(sheet, PermissionDetailBottomSheetState.Loading(PERMISSION))
+    verify(PERMISSION)
+    compose.onAllNodesWithText(sheet.context.getString(R.string.loading))[0].assertIsDisplayed()
+    compose.onNodeWithText(sheet.context.getString(R.string.not_found)).assertDoesNotExist()
 
-    view.bind(content("Camera", "Take pictures", "Android"))
-    assertTrue(view.texts().contains("Camera"))
-    assertTrue(view.texts().contains("Take pictures"))
-    assertTrue(view.texts().any { it.contains(PERMISSION) && it.contains("Android") })
-    assertFalse(view.accessibleText().contains(context.getString(R.string.loading)))
+    show(sheet, content("Camera", "Take pictures", "Android"))
+    verify("Camera")
+    verify("Take pictures")
+    verify(PERMISSION)
+    verify(sheet.context.getString(R.string.lib_permission_provided_by_format, "Android"))
+    compose.onNodeWithText(sheet.context.getString(R.string.loading)).assertDoesNotExist()
 
-    view.bind(PermissionDetailBottomSheetState.Loading(PERMISSION))
-    assertFalse(view.accessibleText().contains("Take pictures"))
-    assertFalse(view.texts().contains("Camera"))
+    show(sheet, PermissionDetailBottomSheetState.Loading(PERMISSION))
+    compose.onNodeWithText("Take pictures").assertDoesNotExist()
+    compose.onNodeWithText("Camera").assertDoesNotExist()
   }
 
   @Test
-  fun missingFieldsKeepAvailableContent() = withView { view ->
-    view.bind(content("Camera", null))
-    assertTrue(view.texts().contains("Camera"))
-    assertTrue(view.texts().contains(view.context.getString(R.string.lib_permission_description_not_provided)))
-    assertFalse(view.accessibleText().contains(view.context.getString(R.string.not_found)))
+  fun missingFieldsKeepAvailableContent() = withSheet { sheet ->
+    show(sheet, content("Camera", null))
+    verify("Camera")
+    verify(sheet.context.getString(R.string.lib_permission_description_not_provided))
+    compose.onNodeWithText(sheet.context.getString(R.string.not_found)).assertDoesNotExist()
 
-    view.bind(content(" ", "Take pictures"))
-    assertTrue(view.texts().contains(view.context.getString(R.string.lib_permission_label_not_provided)))
-    assertTrue(view.texts().contains("Take pictures"))
+    show(sheet, content(" ", "Take pictures"))
+    verify(sheet.context.getString(R.string.lib_permission_label_not_provided))
+    verify("Take pictures")
   }
 
   @Test
-  fun queryFailureIsDistinctFromMissingFieldsAndUnknownPermission() = withView { view ->
-    view.bind(PermissionDetailBottomSheetState.Unavailable(PERMISSION, notFound = false))
-    assertTrue(view.texts().contains(PERMISSION))
-    assertTrue(view.texts().contains(view.context.getString(R.string.lib_permission_load_failed)))
-    assertFalse(view.accessibleText().contains(view.context.getString(R.string.lib_permission_description_not_provided)))
+  fun queryFailureIsDistinctFromMissingFieldsAndUnknownPermission() = withSheet { sheet ->
+    show(sheet, PermissionDetailBottomSheetState.Unavailable(PERMISSION, notFound = false))
+    verify(PERMISSION)
+    compose.onAllNodesWithText(sheet.context.getString(R.string.lib_permission_load_failed))[0].assertIsDisplayed()
+    compose.onNodeWithText(sheet.context.getString(R.string.lib_permission_description_not_provided)).assertDoesNotExist()
 
-    view.bind(PermissionDetailBottomSheetState.Unavailable(PERMISSION, notFound = true))
-    assertTrue(view.texts().contains(view.context.getString(R.string.not_found)))
-    assertFalse(view.accessibleText().contains(view.context.getString(R.string.lib_permission_load_failed)))
+    show(sheet, PermissionDetailBottomSheetState.Unavailable(PERMISSION, notFound = true))
+    compose.onAllNodesWithText(sheet.context.getString(R.string.not_found))[0].assertIsDisplayed()
+    compose.onNodeWithText(sheet.context.getString(R.string.lib_permission_load_failed)).assertDoesNotExist()
   }
 
-  private fun withView(block: (PermissionInfoBottomSheetView) -> Unit) {
-    val instrumentation = InstrumentationRegistry.getInstrumentation()
-    instrumentation.runOnMainSync {
-      block(PermissionInfoBottomSheetView(ContextThemeWrapper(instrumentation.targetContext, R.style.AppTheme)))
+  private fun show(sheet: DetailFactsSheet, state: PermissionDetailBottomSheetState) {
+    compose.runOnIdle { sheet.bindPermission(state) }
+  }
+
+  private fun verify(value: String) {
+    compose.onNodeWithText(value).assertIsDisplayed()
+  }
+
+  private fun withSheet(block: (DetailFactsSheet) -> Unit) {
+    ActivityScenario.launch(TrackActivity::class.java).use { scenario ->
+      lateinit var sheet: DetailFactsSheet
+      scenario.onActivity { activity ->
+        val appearance = GlobalContext.get().get<AppearanceSettingsRepository>()
+        sheet = DetailFactsSheet(activity, appearance, R.string.lib_permission_dialog_title)
+        val parent = FrameLayout(activity)
+        parent.addView(sheet)
+        activity.setContentView(parent)
+      }
+      block(sheet)
     }
   }
 
   private fun content(label: String?, description: String?, provider: String? = null) = PermissionDetailBottomSheetState.Content(PermissionDetailContent(PERMISSION, null, label, description, provider))
-
-  private fun View.descendants(): List<View> = listOf(this) +
-    if (this is ViewGroup) (0 until childCount).flatMap { getChildAt(it).descendants() } else emptyList()
-
-  private fun View.texts(): List<String> = descendants().filterIsInstance<TextView>().map { it.text.toString() }
-
-  private fun View.accessibleText(): String = (texts() + descendants().mapNotNull { it.contentDescription?.toString() }).joinToString("\n")
 
   private companion object {
     const val PERMISSION = "android.permission.CAMERA"

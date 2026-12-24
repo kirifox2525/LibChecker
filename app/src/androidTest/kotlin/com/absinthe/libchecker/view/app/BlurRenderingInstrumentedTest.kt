@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
@@ -132,7 +131,6 @@ class BlurRenderingInstrumentedTest {
       container.addView(content, CoordinatorLayout.LayoutParams(-1, -1))
       nav = BottomNavigationView(activity).apply { id = R.id.nav_view }
       container.addView(nav, CoordinatorLayout.LayoutParams(-1, 160).apply { gravity = Gravity.BOTTOM })
-      container.setFloatingNavProgress(1f)
       container.setBlurEnabled(true)
       activity.setContentView(container)
     }
@@ -146,90 +144,6 @@ class BlurRenderingInstrumentedTest {
     settle()
     val raisedColor = pixel(activity, container, container.width / 2, (nav.y + nav.height / 2).toInt())
     assertTrue("Raised navigation should sample the green upper half", Color.green(raisedColor) > Color.red(raisedColor) + 20)
-  }
-
-  @Test
-  fun blurredFloatingNavigationCanReturnToAttachedIndicator() = withActivity { activity ->
-    val nav = activity.findViewById<NavigationBarView>(R.id.nav_view)
-    instrumentation.runOnMainSync {
-      nav.selectedItemId = R.id.navigation_settings
-      activity.setBlurDesignEnabled(true)
-      activity.setFloatingNavBarEnabled(true)
-    }
-    SystemClock.sleep(1000)
-    instrumentation.runOnMainSync {
-      assertEquals(1f, (nav as FloatingNavigationBar).currentFloatingProgress)
-      activity.setFloatingNavBarEnabled(false)
-    }
-    SystemClock.sleep(1000)
-    val indicatorBounds = Rect()
-    var indicatorColor = Color.TRANSPARENT
-    instrumentation.runOnMainSync {
-      assertEquals(0f, (nav as FloatingNavigationBar).currentFloatingProgress)
-      val indicator = nav.findViewById<View>(nav.selectedItemId)
-        .findViewById<View>(com.google.android.material.R.id.navigation_bar_item_active_indicator_view)
-      assertTrue(indicator.getGlobalVisibleRect(indicatorBounds))
-      indicatorColor = requireNotNull(nav.itemActiveIndicatorColor).defaultColor
-    }
-    val screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-    try {
-      // Sample the solid fill above the icon, away from rounded edges.
-      assertEquals(indicatorColor, screenshot.getPixel(indicatorBounds.centerX(), indicatorBounds.top + 3))
-    } finally {
-      screenshot.recycle()
-    }
-  }
-
-  @Test
-  fun floatingNavigationCastsShadowWithAndWithoutBlur() = withActivity { activity ->
-    val originalFloating = appearanceSettings.isFloatingNavBar
-    try {
-      val nav = activity.findViewById<NavigationBarView>(R.id.nav_view)
-      instrumentation.runOnMainSync {
-        nav.selectedItemId = R.id.navigation_settings
-        activity.setFloatingNavBarEnabled(true)
-      }
-      SystemClock.sleep(2000)
-      for (blur in listOf(false, true)) {
-        instrumentation.runOnMainSync { activity.setBlurDesignEnabled(blur) }
-        SystemClock.sleep(1000)
-        val bounds = Rect()
-        instrumentation.runOnMainSync {
-          assertEquals(1f * nav.resources.displayMetrics.density, nav.elevation, 0.1f)
-          nav.getGlobalVisibleRect(bounds)
-        }
-        val shadow = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        instrumentation.runOnMainSync { nav.elevation = 0f }
-        settle()
-        val baseline = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-        try {
-          assertEquals(
-            "Shadow must not darken the navigation surface",
-            baseline.getPixel(bounds.centerX(), bounds.centerY()),
-            shadow.getPixel(bounds.centerX(), bounds.centerY())
-          )
-          var darkerPixels = 0
-          val outset = (12 * nav.resources.displayMetrics.density).toInt()
-          for (y in (bounds.top - outset).coerceAtLeast(0) until (bounds.bottom + outset).coerceAtMost(shadow.height)) {
-            for (x in (bounds.left - outset).coerceAtLeast(0) until (bounds.right + outset).coerceAtMost(shadow.width)) {
-              if (bounds.contains(x, y)) continue
-              if (Color.red(baseline.getPixel(x, y)) - Color.red(shadow.getPixel(x, y)) > 2) darkerPixels++
-            }
-          }
-          instrumentation.sendStatus(0, Bundle().apply { putString("floatingShadow", "blur=$blur darkerPixels=$darkerPixels") })
-          assertTrue("No visible elevation shadow with blur=$blur", darkerPixels > 10)
-        } finally {
-          shadow.recycle()
-          baseline.recycle()
-          instrumentation.runOnMainSync { nav.elevation = 1f * nav.resources.displayMetrics.density }
-        }
-      }
-      instrumentation.runOnMainSync { activity.setFloatingNavBarEnabled(false) }
-      SystemClock.sleep(1000)
-      instrumentation.runOnMainSync { assertEquals(0f, nav.elevation, 0.1f) }
-    } finally {
-      appearanceSettings.isFloatingNavBar = originalFloating
-    }
   }
 
   @Test

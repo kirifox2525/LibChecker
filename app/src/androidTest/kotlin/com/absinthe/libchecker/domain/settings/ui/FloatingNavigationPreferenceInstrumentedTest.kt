@@ -8,24 +8,32 @@ import android.content.pm.PackageManager
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.SystemClock
-import android.view.MotionEvent
 import android.view.View
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.fragment.app.Fragment
 import androidx.preference.TwoStatePreference
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.absinthe.libchecker.R
 import com.absinthe.libchecker.constant.Constants
+import com.absinthe.libchecker.domain.home.homeTab
+import com.absinthe.libchecker.domain.home.presentation.HomeDestination
 import com.absinthe.libchecker.domain.home.ui.MainActivity
 import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
+import com.absinthe.libchecker.domain.settings.repository.NavigationEffect
 import com.absinthe.libchecker.utils.OsUtils
 import com.absinthe.libchecker.view.app.BlurCoordinatorLayout
-import com.absinthe.libchecker.view.app.FLOATING_NAV_CORNER_SMOOTHING
 import com.absinthe.libchecker.view.app.FloatingNavigationBar
 import com.absinthe.libchecker.view.drawable.setG2Shape
 import com.google.android.material.R as MaterialR
@@ -114,21 +122,15 @@ class FloatingNavigationPreferenceInstrumentedTest {
   }
 
   @Test
-  fun floatingBottomNavigationHasSemicircularEnds() {
-    val path = Path().apply {
-      setG2Shape(0f, 0f, 320f, 64f, 32f, cornerSmoothing = FLOATING_NAV_CORNER_SMOOTHING)
+  fun floatingLibraryBarShowsTheSameFourTabsAsClassic() {
+    for (floating in listOf(false, true)) {
+      withNavigation(floating) { _, _ ->
+        for (tab in HomeDestination.entries) {
+          compose.homeTab(tab).assertIsDisplayed()
+        }
+        compose.homeTab(HomeDestination.SETTINGS).assertIsSelected()
+      }
     }
-    // PathMeasure uses a platform-dependent flattening tolerance. Sample both caps explicitly.
-    val points = path.approximate(0.01f)
-    var perimeter = 0.0
-    for (i in points.indices step 3) {
-      val x = points[i + 1]
-      val y = points[i + 2]
-      val centerX = x.coerceIn(32f, 288f)
-      assertEquals(32f, hypot(x - centerX, y - 32f), 0.2f)
-      if (i > 0) perimeter += hypot(x - points[i - 2], y - points[i - 1])
-    }
-    assertEquals(512 + Math.PI * 64, perimeter, 0.2)
   }
 
   @Test
@@ -162,163 +164,99 @@ class FloatingNavigationPreferenceInstrumentedTest {
   }
 
   @Test
-  fun pressingAnotherTabMovesAndShrinksBeforeReleaseAndCancelRestoresSelection() {
+  fun floatingNavigationCancelsADragButCommitsOnRelease() {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
-    val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
-    val originalFloatingNavigation = appearanceSettings.isFloatingNavBar
-    var activity: MainActivity? = null
-    try {
-      assertTrue(instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_0))
-      appearanceSettings.isFloatingNavBar = true
-      instrumentation.targetContext.startActivity(
-        Intent(instrumentation.targetContext, MainActivity::class.java)
-          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-      )
-      val launchedActivity = instrumentation.waitForMonitorWithTimeout(monitor, 10_000L) as MainActivity
-      activity = launchedActivity
-      val navView = launchedActivity.findViewById<NavigationBarView>(R.id.nav_view)
-      assertTrue(waitUntil(instrumentation) { navView.isLaidOut && (navView as FloatingNavigationBar).currentFloatingProgress == 1f })
-      val thumb = navView.getChildAt(0)
-      var originalSelection = 0
-      var originalTranslation = 0f
-      val target = Rect()
-      val downTime = SystemClock.uptimeMillis()
-      fun sendTouch(action: Int, y: Float = target.exactCenterY()) {
-        instrumentation.runOnMainSync {
-          val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, target.exactCenterX(), y, 0)
-          navView.dispatchTouchEvent(event)
-          event.recycle()
+    withNavigation(true) { activity, _ ->
+      fun drag(cancelled: Boolean) {
+        compose.onNodeWithTag("home_floating").performTouchInput {
+          down(Offset(width * 0.84f, centerY))
+          moveTo(Offset(width * 0.62f, centerY), delayMillis = 180L)
+          advanceEventTime(60L)
+          if (cancelled) cancel() else up()
         }
       }
-      instrumentation.runOnMainSync {
-        originalSelection = navView.selectedItemId
-        originalTranslation = thumb.translationX
-        val item = navView.findViewById<View>(R.id.navigation_settings)
-        target.set(0, 0, item.width, item.height)
-        navView.offsetDescendantRectToMyCoords(item, target)
-      }
-      sendTouch(MotionEvent.ACTION_DOWN)
-      assertTrue(waitUntil(instrumentation) { thumb.translationX > originalTranslation + 20f && thumb.scaleX < 0.99f })
-      instrumentation.runOnMainSync { assertEquals(originalSelection, navView.selectedItemId) }
-      sendTouch(MotionEvent.ACTION_CANCEL)
-      assertTrue(waitUntil(instrumentation) { kotlin.math.abs(thumb.translationX - originalTranslation) < 1f && kotlin.math.abs(thumb.scaleX - 1f) < 0.01f })
-      // Sliding out vertically cancels the item's click, but the bar still receives UP.
-      sendTouch(MotionEvent.ACTION_DOWN)
-      assertTrue(waitUntil(instrumentation) { thumb.translationX > originalTranslation + 20f })
-      sendTouch(MotionEvent.ACTION_MOVE, -navView.height.toFloat())
-      sendTouch(MotionEvent.ACTION_UP, -navView.height.toFloat())
-      assertTrue(
-        "Releasing outside a tab left its preview selected",
-        waitUntil(instrumentation) {
-          navView.selectedItemId == originalSelection && kotlin.math.abs(thumb.translationX - originalTranslation) < 1f && kotlin.math.abs(thumb.scaleX - 1f) < 0.01f
-        }
-      )
-      sendTouch(MotionEvent.ACTION_DOWN)
-      assertTrue(waitUntil(instrumentation) { thumb.translationX > originalTranslation + 20f })
-      instrumentation.runOnMainSync { (navView as FloatingNavigationBar).setSelectedIndex(0) }
-      assertTrue(
-        "The current page must override an in-flight preview for another tab",
-        waitUntil(instrumentation) { kotlin.math.abs(thumb.translationX - originalTranslation) < 1f }
-      )
-      sendTouch(MotionEvent.ACTION_CANCEL)
-      sendTouch(MotionEvent.ACTION_DOWN)
-      sendTouch(MotionEvent.ACTION_UP)
-      assertTrue(waitUntil(instrumentation) { navView.selectedItemId == R.id.navigation_settings && thumb.translationX > originalTranslation + 20f && kotlin.math.abs(thumb.scaleX - 1f) < 0.01f })
-    } finally {
-      instrumentation.runOnMainSync { activity?.finish() }
-      appearanceSettings.isFloatingNavBar = originalFloatingNavigation
-      instrumentation.removeMonitor(monitor)
-      instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+      drag(cancelled = true)
+      compose.homeTab(HomeDestination.SETTINGS).assertIsSelected()
+      drag(cancelled = false)
+      assertTrue(waitUntil(instrumentation) { activity.binding.viewpager.currentItem == 2 })
+      compose.homeTab(HomeDestination.SNAPSHOT).assertIsSelected()
     }
   }
 
   @Test
-  fun attachedGeometryMatchesSelectedSettingsIndicator() {
+  fun classicAndFloatingKeepSelectionWhenToggled() {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
-    val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
-    val originalFloatingNavigation = appearanceSettings.isFloatingNavBar
-    var activity: MainActivity? = null
-    try {
-      assertTrue(instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_0))
-      appearanceSettings.isFloatingNavBar = false
-      instrumentation.targetContext.startActivity(
-        Intent(instrumentation.targetContext, MainActivity::class.java)
-          .setAction(Intent.ACTION_APPLICATION_PREFERENCES)
-          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-      )
-      val launchedActivity = instrumentation.waitForMonitorWithTimeout(monitor, 10_000L) as MainActivity
-      activity = launchedActivity
-      val navView = launchedActivity.findViewById<NavigationBarView>(R.id.nav_view)
-      assertTrue(
-        waitUntil(instrumentation) {
-          navView.isLaidOut && navView.selectedItemId == R.id.navigation_settings &&
-            navView.nativeIndicatorReady(navView.selectedItemId) &&
-            (navView as FloatingNavigationBar).currentFloatingProgress == 0f
-        }
-      )
-
-      var selectedTop = Float.NaN
-      instrumentation.runOnMainSync {
-        selectedTop = navView.nativeIndicatorTop(navView.selectedItemId)
-        launchedActivity.setFloatingNavBarEnabled(true)
-      }
-      assertTrue(
-        waitUntil(instrumentation) {
-          (navView as FloatingNavigationBar).currentFloatingProgress == 1f
-        }
-      )
-      var capturedTop = Float.NaN
-      instrumentation.runOnMainSync {
-        capturedTop = navView.capturedNormalIndicatorTop()
-      }
-      assertEquals("Captured geometry did not use the selected indicator", selectedTop, capturedTop, 1f)
-    } finally {
-      instrumentation.runOnMainSync { activity?.finish() }
-      appearanceSettings.isFloatingNavBar = originalFloatingNavigation
-      instrumentation.removeMonitor(monitor)
-      instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+    withNavigation(true) { activity, nav ->
+      compose.homeTab(HomeDestination.SETTINGS).assertIsSelected()
+      instrumentation.runOnMainSync { activity.setFloatingNavBarEnabled(false) }
+      assertTrue(waitUntil(instrumentation) { (nav as FloatingNavigationBar).currentFloatingProgress == 0f })
+      compose.homeTab(HomeDestination.SETTINGS).assertIsSelected()
+      compose.homeTab(HomeDestination.APP_LIST).performTouchInput { click() }
+      assertTrue(waitUntil(instrumentation) { activity.binding.viewpager.currentItem == 0 })
+      instrumentation.runOnMainSync { activity.setFloatingNavBarEnabled(true) }
+      assertTrue(waitUntil(instrumentation) { (nav as FloatingNavigationBar).currentFloatingProgress == 1f })
+      compose.homeTab(HomeDestination.APP_LIST).assertIsSelected()
     }
   }
 
   @Test
-  fun persistedFloatingNavigationCapturesAttachedIndicatorBeforeFirstDisable() {
+  @SdkSuppress(minSdkVersion = 33)
+  fun stockTabsStayInteractiveWhenBlurAndGlassChange() {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
-    val monitor = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
-    val originalFloatingNavigation = appearanceSettings.isFloatingNavBar
-    var activity: MainActivity? = null
+    val original = appearanceSettings.navigationEffect
+    try {
+      withNavigation(true) { activity, _ ->
+        val container = activity.findViewById<BlurCoordinatorLayout>(R.id.container)
+        var selected = HomeDestination.SETTINGS
+        for ((effect, tab, page) in listOf(
+          Triple(NavigationEffect.OFF, HomeDestination.APP_LIST, 0),
+          Triple(NavigationEffect.BLUR, HomeDestination.SNAPSHOT, 2),
+          Triple(NavigationEffect.GLASS, HomeDestination.SETTINGS, 3)
+        )) {
+          appearanceSettings.navigationEffect = effect
+          assertTrue(
+            waitUntil(instrumentation) {
+              container.navigationBlurEnabled == (effect != NavigationEffect.OFF) &&
+                container.navigationGlassEnabled == (effect == NavigationEffect.GLASS)
+            }
+          )
+          compose.waitUntil(10_000) { compose.homeTab(tab).isDisplayed() }
+          compose.homeTab(selected).assertIsSelected()
+          compose.homeTab(tab).assertIsDisplayed().performTouchInput { click() }
+          assertTrue(waitUntil(instrumentation) { activity.binding.viewpager.currentItem == page })
+          compose.homeTab(tab).assertIsSelected()
+          selected = tab
+        }
+      }
+    } finally {
+      appearanceSettings.navigationEffect = original
+    }
+  }
+
+  private fun withNavigation(floating: Boolean, block: (MainActivity, NavigationBarView) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val original = appearanceSettings.isFloatingNavBar
     try {
       assertTrue(instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_0))
-      appearanceSettings.isFloatingNavBar = true
-      instrumentation.targetContext.startActivity(
-        Intent(instrumentation.targetContext, MainActivity::class.java)
-          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-      )
-      val launchedActivity = instrumentation.waitForMonitorWithTimeout(monitor, 10_000L) as MainActivity
-      activity = launchedActivity
-      val navView = launchedActivity.findViewById<NavigationBarView>(R.id.nav_view)
-      assertTrue(
-        waitUntil(instrumentation) {
-          navView.isLaidOut && (navView as FloatingNavigationBar).currentFloatingProgress == 1f
+      appearanceSettings.isFloatingNavBar = floating
+      val intent = Intent(instrumentation.targetContext, MainActivity::class.java).setAction(Intent.ACTION_APPLICATION_PREFERENCES)
+      ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+        lateinit var activity: MainActivity
+        lateinit var bar: NavigationBarView
+        scenario.onActivity {
+          activity = it
+          bar = it.findViewById(R.id.nav_view)
         }
-      )
-
-      var capturedTop = Float.NaN
-      instrumentation.runOnMainSync { capturedTop = navView.capturedNormalIndicatorTop() }
-      assertTrue("Attached indicator geometry was not captured before entering floating mode", !capturedTop.isNaN())
-
-      instrumentation.runOnMainSync { launchedActivity.setFloatingNavBarEnabled(false) }
-      assertTrue(
-        waitUntil(instrumentation) {
-          (navView as FloatingNavigationBar).currentFloatingProgress == 0f
-        }
-      )
-      var attachedTop = Float.NaN
-      instrumentation.runOnMainSync { attachedTop = navView.firstNativeIndicatorTop() }
-      assertEquals(attachedTop, capturedTop, 1f)
+        assertTrue(
+          waitUntil(instrumentation) {
+            bar.isLaidOut && bar.isShown && bar.selectedItemId == R.id.navigation_settings &&
+              (bar as FloatingNavigationBar).currentFloatingProgress == if (floating) 1f else 0f
+          }
+        )
+        block(activity, bar)
+      }
     } finally {
-      instrumentation.runOnMainSync { activity?.finish() }
-      appearanceSettings.isFloatingNavBar = originalFloatingNavigation
-      instrumentation.removeMonitor(monitor)
+      appearanceSettings.isFloatingNavBar = original
       instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
     }
   }
@@ -557,35 +495,6 @@ class FloatingNavigationPreferenceInstrumentedTest {
     val checked = !preference.isChecked
     check(preference.callChangeListener(checked))
     preference.isChecked = checked
-  }
-
-  private fun NavigationBarView.capturedNormalIndicatorTop(): Float {
-    val controller = javaClass.getDeclaredField("thumbController").run {
-      isAccessible = true
-      get(this@capturedNormalIndicatorTop)
-    }
-    return controller.javaClass.getDeclaredField("normalIndicatorTop").run {
-      isAccessible = true
-      getFloat(controller)
-    }
-  }
-
-  private fun NavigationBarView.firstNativeIndicatorTop(): Float {
-    return nativeIndicatorTop(menu.getItem(0).itemId)
-  }
-
-  private fun NavigationBarView.nativeIndicatorTop(itemId: Int): Float {
-    val item = requireNotNull(findViewById<View>(itemId))
-    val indicator = requireNotNull(item.findViewById<View>(MaterialR.id.navigation_bar_item_active_indicator_view))
-    val bounds = Rect(0, 0, indicator.width, indicator.height)
-    offsetDescendantRectToMyCoords(indicator, bounds)
-    return bounds.top.toFloat()
-  }
-
-  private fun NavigationBarView.nativeIndicatorReady(itemId: Int): Boolean {
-    val item = findViewById<View>(itemId) ?: return false
-    val indicator = item.findViewById<View>(MaterialR.id.navigation_bar_item_active_indicator_view) ?: return false
-    return indicator.width > 0 && indicator.height > 0
   }
 
   private fun assertAppbarRemainsLiftedDuringTransition(

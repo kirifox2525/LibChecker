@@ -1,7 +1,5 @@
 package com.absinthe.libchecker.domain.app.detail.ui.base
 
-import android.view.Gravity
-import android.widget.FrameLayout
 import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -12,13 +10,13 @@ import com.absinthe.libchecker.domain.app.detail.navigation.DetailLocationReques
 import com.absinthe.libchecker.domain.app.detail.navigation.DetailScrollAnchor
 import com.absinthe.libchecker.domain.app.detail.presentation.DetailTabUiState
 import com.absinthe.libchecker.domain.app.detail.ui.adapter.LibStringAdapter
-import com.absinthe.libchecker.utils.extensions.addPaddingTop
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailPageFeedbackView
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.absinthe.libchecker.utils.extensions.doOnMainThreadIdle
-import com.absinthe.libchecker.utils.extensions.dp
-import com.absinthe.libchecker.view.app.EmptyListView
 
 internal class DetailTabRenderer(
   private val list: RecyclerView,
+  appearance: AppearanceSettingsRepository,
   val adapter: LibStringAdapter,
   private var state: LibStringRenderState,
   private val completeLocation: (DetailLocationRequest, Boolean) -> Boolean,
@@ -41,13 +39,23 @@ internal class DetailTabRenderer(
       }
     }
   }
-  private val emptyView = EmptyListView(list.context).apply {
-    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL)
-    addPaddingTop(96.dp)
-    text.setText(R.string.loading)
-  }
+  private val emptyView = DetailPageFeedbackView(list.context, appearance)
 
   private var restoreAnchor = true
+  private val ensureViewport = Runnable {
+    if (!committed || displayed?.ready != true || displayed?.isCurrent() != true ||
+      !list.isShown || list.childCount != 0 || adapter.data.isEmpty() || pending != null
+    ) {
+      return@Runnable
+    }
+    val anchor = savedAnchor()
+    val position = positionOf(anchor?.name)
+    if (position >= 0 && anchor != null) {
+      scrollTo(position, anchor.offset)
+    } else {
+      list.scrollToPosition(0)
+    }
+  }
   private val scrollListener = object : RecyclerView.OnScrollListener() {
     override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
       if (newState == RecyclerView.SCROLL_STATE_DRAGGING) restoreAnchor = false
@@ -70,6 +78,9 @@ internal class DetailTabRenderer(
   }
 
   init {
+    // Row heights depend on the measured window and the data, not just the viewport.
+    // An offscreen pager page needs a regular layout pass when its first rows commit.
+    list.setHasFixedSize(false)
     adapter.animationEnable = false
     adapter.stateView = emptyView
     adapter.isStateViewEnable = true
@@ -84,6 +95,7 @@ internal class DetailTabRenderer(
     committed = false
     if (hasDivider) list.removeItemDecoration(divider)
     list.removeOnScrollListener(scrollListener)
+    list.removeCallbacks(ensureViewport)
     list.adapter = null
   }
 
@@ -112,12 +124,19 @@ internal class DetailTabRenderer(
         if (showDivider) list.addItemDecoration(divider) else list.removeItemDecoration(divider)
         hasDivider = showDivider
       }
-      if (!showDivider) emptyView.text.setText(page.emptyMessage)
+      if (!showDivider) emptyView.messageRes = page.emptyMessage
       state = state.copy(highlightText = page.filter.query, processMode = page.filter.processMode, processColors = page.colors)
       adapter.bind(state, refreshItems = !adapter.componentPage)
       updateHighlight()
       committed = true
       navigateIfReady()
+      list.requestLayout()
+      list.removeCallbacks(ensureViewport)
+      if (page.ready && showDivider && list.childCount <= headerOffset + 1) {
+        // Fast pager jumps can discard the empty-state layout after the latest commit.
+        // Recheck once after the pager's settling window; never move a populated list.
+        list.postDelayed(ensureViewport, PAGER_SETTLE_RECHECK_MS)
+      }
     }
   }
 
@@ -181,3 +200,5 @@ internal class DetailTabRenderer(
     }
   }
 }
+
+private const val PAGER_SETTLE_RECHECK_MS = 480L

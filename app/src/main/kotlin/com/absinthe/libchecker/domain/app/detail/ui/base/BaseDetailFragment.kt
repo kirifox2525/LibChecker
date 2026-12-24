@@ -1,7 +1,9 @@
 package com.absinthe.libchecker.domain.app.detail.ui.base
 
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -31,7 +33,9 @@ import com.absinthe.libchecker.domain.app.detail.ui.dialog.PermissionDetailDialo
 import com.absinthe.libchecker.domain.app.detail.ui.dialog.SignatureDetailBSDFragment
 import com.absinthe.libchecker.domain.app.detail.ui.dialog.XmlBSDFragment
 import com.absinthe.libchecker.domain.app.repository.AppListSettingsRepository
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.absinthe.libchecker.ui.base.BaseFragment
+import com.absinthe.libchecker.ui.base.ThemedListHost
 import com.absinthe.libchecker.ui.navigation.showLibraryDetail
 import com.absinthe.libchecker.utils.extensions.copyToClipboard
 import com.absinthe.libchecker.utils.extensions.putArguments
@@ -52,6 +56,7 @@ const val EXTRA_TYPE = "EXTRA_TYPE"
 abstract class BaseDetailFragment<T : ViewBinding> : BaseFragment<T>() {
 
   protected val viewModel: DetailViewModel by activityViewModel()
+  private val appearance: AppearanceSettingsRepository by inject()
   private val appListSettingsRepository: AppListSettingsRepository by inject()
   private val resolveAppResourceValue: ResolveAppResourceValueUseCase by inject()
   private val detailItemResolver: DetailItemResolver by inject()
@@ -66,14 +71,25 @@ abstract class BaseDetailFragment<T : ViewBinding> : BaseFragment<T>() {
 
   abstract fun getRecyclerView(): RecyclerView
 
+  override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View = ThemedListHost(super.onCreateView(inflater, container, savedInstanceState), appearance)
+
   override fun init() {
+    val actions = DetailTabActions.forTab(type, ability)
+    val host = requireView() as ThemedListHost
     renderer = DetailTabRenderer(
       list = getRecyclerView(),
-      adapter = LibStringAdapter(type = type, componentPage = !ability && isComponentType(type), onAction = { action ->
-        when (action) {
-          is LibStringAction.MetadataResourceClicked -> onMetadataResourceClick(action.item, action.display)
+      appearance = appearance,
+      adapter = LibStringAdapter(
+        type = type,
+        rowParent = { host.rowContext },
+        opensDetail = actions.click != Click.NONE,
+        componentPage = !ability && isComponentType(type),
+        onAction = { action ->
+          when (action) {
+            is LibStringAction.MetadataResourceClicked -> onMetadataResourceClick(action.item, action.display)
+          }
         }
-      }),
+      ),
       state = LibStringRenderState(
         itemDisplayOptions = appListSettingsRepository.itemDisplayOptions,
         colorfulRuleIcon = appListSettingsRepository.colorfulRuleIcon,
@@ -89,7 +105,6 @@ abstract class BaseDetailFragment<T : ViewBinding> : BaseFragment<T>() {
       canNavigate = { isResumed && isVisible },
       collapseAppBar = { (activity as? BaseAppDetailActivity)?.collapseAppBar() }
     )
-    val actions = DetailTabActions.forTab(type, ability)
     if (actions.click != Click.NONE) {
       adapter.setOnItemClickListener { _, view, position ->
         if (session != viewModel.tabs.session) return@setOnItemClickListener

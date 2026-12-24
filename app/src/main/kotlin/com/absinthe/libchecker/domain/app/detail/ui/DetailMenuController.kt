@@ -1,7 +1,7 @@
 package com.absinthe.libchecker.domain.app.detail.ui
 
 import android.content.Context
-import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
@@ -11,6 +11,8 @@ import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.MenuProvider
 import com.absinthe.libchecker.R
+import com.absinthe.libchecker.utils.extensions.dp
+import com.absinthe.libchecker.utils.extensions.getColorByAttr
 
 class DetailMenuController(
   private val context: Context,
@@ -34,7 +36,10 @@ class DetailMenuController(
       isQueryRefinementEnabled = true
 
       findViewById<View>(androidx.appcompat.R.id.search_plate).apply {
-        setBackgroundColor(Color.TRANSPARENT)
+        background = GradientDrawable().apply {
+          cornerRadius = 22.dp.toFloat()
+          setColor(context.getColorByAttr(com.google.android.material.R.attr.colorSurfaceVariant))
+        }
       }
     }
 

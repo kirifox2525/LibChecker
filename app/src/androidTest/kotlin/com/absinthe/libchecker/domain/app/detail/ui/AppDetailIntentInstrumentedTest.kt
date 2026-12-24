@@ -53,7 +53,6 @@ import com.absinthe.libchecker.domain.app.detail.navigation.EXTRA_PACKAGE_NAME
 import com.absinthe.libchecker.domain.app.detail.presentation.DetailContentState
 import com.absinthe.libchecker.domain.app.detail.presentation.DetailFeatureState
 import com.absinthe.libchecker.domain.app.detail.presentation.DetailViewModel
-import com.absinthe.libchecker.domain.app.detail.ui.adapter.AppDetailToolbarAdapter
 import com.absinthe.libchecker.domain.app.detail.ui.adapter.AppPropsAdapter
 import com.absinthe.libchecker.domain.app.detail.ui.adapter.FeatureAdapter
 import com.absinthe.libchecker.domain.app.detail.ui.adapter.LibStringAdapter
@@ -66,7 +65,9 @@ import com.absinthe.libchecker.domain.app.detail.ui.dialog.XposedInfoDialogFragm
 import com.absinthe.libchecker.domain.app.detail.ui.view.AppBundleItemView
 import com.absinthe.libchecker.domain.app.detail.ui.view.AppPropItemView
 import com.absinthe.libchecker.domain.app.detail.ui.view.BundleUpLabelsView
-import com.absinthe.libchecker.domain.app.detail.ui.view.DetailsTitleView
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailActionsView
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailHeaderView
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailTabsView
 import com.absinthe.libchecker.domain.app.detail.ui.view.FeatureLabelView
 import com.absinthe.libchecker.domain.app.packageinfo.PrepareApkAnalysisPackageUseCase
 import com.absinthe.libchecker.domain.app.packageinfo.deleteApkAnalysisCache
@@ -79,7 +80,6 @@ import com.absinthe.libchecker.utils.extensions.dp
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.tabs.TabLayout
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -120,15 +120,15 @@ class AppDetailIntentInstrumentedTest {
       selectTab(host, R.string.ref_category_perm)
       lateinit var installedName: String
       scenario.onActivity {
-        installedName = it.findViewById<DetailsTitleView>(R.id.details_title).appNameView.text.toString()
+        installedName = it.findViewById<DetailHeaderView>(R.id.details_title).identity?.header?.title?.appName.orEmpty()
         assertFalse(it.findViewById<View>(R.id.bundle_up_button)?.isShown == true)
         ViewModelProvider(it)[DetailViewModel::class.java].filters.search("INTERNET")
         it.openBundleMember(base, AppBundleOwner(second, parentName, parentIcon))
       }
       awaitUi("The selected file and its package must appear alongside the parent’s Up button") {
-        val header = host.findViewById<DetailsTitleView>(R.id.details_title)
-        header.appNameView.text.toString() == base.name &&
-          header.packageNameView.text.toString() == context.packageName &&
+        val header = host.findViewById<DetailHeaderView>(R.id.details_title)
+        header.identity?.header?.title?.appName.orEmpty() == base.name &&
+          header.identity?.header?.title?.packageName.orEmpty() == context.packageName &&
           host.findViewById<TextView>(R.id.bundle_up_label)?.layout != null &&
           host.findViewById<View>(R.id.search)?.isShown == true
       }
@@ -206,7 +206,7 @@ class AppDetailIntentInstrumentedTest {
       }
       awaitUi("Tapping the Up label must restore the installed app header in the same activity") {
         host.lifecycle.currentState == Lifecycle.State.RESUMED && host.findViewById<View>(R.id.bundle_up_button)?.isShown != true &&
-          host.findViewById<DetailsTitleView>(R.id.details_title).appNameView.text.toString() == installedName
+          host.findViewById<DetailHeaderView>(R.id.details_title).identity?.header?.title?.appName.orEmpty() == installedName
       }
       awaitPackage(scenario, second)
       awaitUi("Returning from the split must retain the parent's Permissions tab") { isSelectedTab(host, R.string.ref_category_perm) }
@@ -244,7 +244,7 @@ class AppDetailIntentInstrumentedTest {
         }
         fun showsMember(): Boolean {
           return host.lifecycle.currentState == Lifecycle.State.RESUMED &&
-            host.findViewById<DetailsTitleView>(R.id.details_title).appNameView.text.toString() == "split_feature.apk" &&
+            host.findViewById<DetailHeaderView>(R.id.details_title).identity?.header?.title?.appName.orEmpty() == "split_feature.apk" &&
             host.findViewById<TextView>(R.id.bundle_up_label)?.text.toString() == "Archive Red" &&
             host.findViewById<View>(R.id.bundle_up_button)?.isShown == true
         }
@@ -454,7 +454,7 @@ class AppDetailIntentInstrumentedTest {
       repeat(3) {
         awaitUi("The bundle member must load its pages before leaving for references") {
           model.isApk && host.findViewById<View>(R.id.bundle_up_button)?.isShown == true &&
-            host.findViewById<DetailsTitleView>(R.id.details_title).appNameView.text.toString() == file.name && pages().any { it.isResumed }
+            host.findViewById<DetailHeaderView>(R.id.details_title).identity?.header?.title?.appName.orEmpty() == file.name && pages().any { it.isResumed }
         }
         lateinit var memberPages: List<BaseDetailFragment<*>>
         scenario.onActivity {
@@ -480,7 +480,7 @@ class AppDetailIntentInstrumentedTest {
         awaitUi("Toolbar Up must restore the original split, including its owner") {
           model.isApk && host.findViewById<View>(R.id.bundle_up_button)?.isShown == true &&
             host.findViewById<TextView>(R.id.bundle_up_label)?.text.toString() == ownerLabel &&
-            host.findViewById<DetailsTitleView>(R.id.details_title).appNameView.text.toString() == file.name
+            host.findViewById<DetailHeaderView>(R.id.details_title).identity?.header?.title?.appName.orEmpty() == file.name
         }
         scenario.onActivity {
           assertEquals("member", model.filters.state.value.query)
@@ -513,10 +513,10 @@ class AppDetailIntentInstrumentedTest {
         awaitUi("The Internet permission must be visible in the filtered list") {
           host.findViewById<ViewGroup>(android.R.id.content).descendants.filterIsInstance<RecyclerView>()
             .filter { it.isShown }.any { list ->
-              val label = list.descendants.filterIsInstance<TextView>().firstOrNull {
-                it.isShown && it.text.contains("INTERNET")
+              val permission = list.children.singleOrNull {
+                it.isShown && it.contentDescription?.contains("INTERNET") == true && it.getGlobalVisibleRect(Rect())
               } ?: return@any false
-              list.findContainingItemView(label)?.performLongClick() == true
+              permission.performLongClick()
             }
         }
         clickMenuItem(host.getString(R.string.tab_lib_reference_statistics))
@@ -672,20 +672,18 @@ class AppDetailIntentInstrumentedTest {
 
   private fun selectTab(host: BaseAppDetailActivity, titleRes: Int) {
     val title = host.getString(titleRes)
-    fun tab(): TabLayout.Tab? {
-      val tabs = host.findViewById<TabLayout>(R.id.tab_layout)
-      return (0 until tabs.tabCount).mapNotNull(tabs::getTabAt).firstOrNull { it.text == title }
-    }
-    awaitUi("The $title tab must be available") { tab() != null }
-    instrumentation.runOnMainSync { requireNotNull(tab()).select() }
+    val tabs = host.findViewById<DetailTabsView>(R.id.tab_layout)
+    awaitUi("The $title tab must be available") { tabs.entries.any { it.label == title } }
+    instrumentation.runOnMainSync { tabs.select(tabs.entries.single { it.label == title }.key) }
     awaitUi("The $title tab must be selected") { isSelectedTab(host, titleRes) }
   }
 
   private fun isSelectedTab(host: BaseAppDetailActivity, titleRes: Int): Boolean {
-    val tabs = host.findViewById<TabLayout>(R.id.tab_layout)
+    val tabs = host.findViewById<DetailTabsView>(R.id.tab_layout)
     val pager = host.findViewById<ViewPager2>(R.id.viewpager)
-    return tabs.getTabAt(tabs.selectedTabPosition)?.text == host.getString(titleRes) &&
-      pager.currentItem == tabs.selectedTabPosition && pager.scrollState == ViewPager2.SCROLL_STATE_IDLE
+    val position = tabs.entries.indexOfFirst { it.key == tabs.selectedKey }
+    return tabs.entries.getOrNull(position)?.label == host.getString(titleRes) &&
+      pager.currentItem == position && pager.scrollState == ViewPager2.SCROLL_STATE_IDLE
   }
 
   private fun selectReferencedApp(host: AppDetailActivity, destination: String) {
@@ -703,7 +701,7 @@ class AppDetailIntentInstrumentedTest {
         val model = ViewModelProvider(host)[DetailViewModel::class.java]
         reference.isDestroyed && host.lifecycle.currentState == Lifecycle.State.RESUMED &&
           !model.isApk && model.isPackageInfoAvailable() && model.packageName() == destination &&
-          host.findViewById<DetailsTitleView>(R.id.details_title).packageNameView.text.toString() == destination
+          host.findViewById<DetailHeaderView>(R.id.details_title).identity?.header?.title?.packageName.orEmpty() == destination
       }
     } finally {
       instrumentation.removeMonitor(monitor)
@@ -716,7 +714,7 @@ class AppDetailIntentInstrumentedTest {
       if (host.isFinishing || host.isDestroyed) return@awaitUi true
       host.lifecycle.currentState == Lifecycle.State.RESUMED &&
         !ViewModelProvider(host)[DetailViewModel::class.java].isApk &&
-        host.findViewById<DetailsTitleView>(R.id.details_title).packageNameView.text.toString() == packageName
+        host.findViewById<DetailHeaderView>(R.id.details_title).identity?.header?.title?.packageName.orEmpty() == packageName
     }
     instrumentation.runOnMainSync {
       assertFalse("Back from a referenced app closed the detail host instead of restoring $packageName", host.isFinishing || host.isDestroyed)
@@ -823,8 +821,7 @@ class AppDetailIntentInstrumentedTest {
   }
 
   private fun BaseAppDetailActivity.hasToolbarAction(action: AppDetailToolbarAction): Boolean {
-    val adapter = findViewById<RecyclerView>(R.id.rv_toolbar).adapter as? AppDetailToolbarAdapter
-    return adapter?.data?.any { it.action == action } == true
+    return findViewById<DetailActionsView>(R.id.detail_actions).actions.any { it.action == action }
   }
 
   private fun visibleBounds(view: View): Rect = Rect().also { assertTrue(view.getGlobalVisibleRect(it)) }

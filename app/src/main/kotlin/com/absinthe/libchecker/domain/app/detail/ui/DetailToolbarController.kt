@@ -1,18 +1,18 @@
 package com.absinthe.libchecker.domain.app.detail.ui
 
 import androidx.annotation.StringRes
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.absinthe.libchecker.R
 import com.absinthe.libchecker.domain.app.detail.model.AppDetailToolbarAction
 import com.absinthe.libchecker.domain.app.detail.model.AppDetailToolbarItem
 import com.absinthe.libchecker.domain.app.detail.model.AppDetailToolbarState
-import com.absinthe.libchecker.domain.app.detail.ui.adapter.AppDetailToolbarAdapter
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailActionsView
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.google.android.material.appbar.AppBarLayout
 import kotlin.math.abs
 
 class DetailToolbarController(
-  private val toolbarView: RecyclerView,
+  private val toolbarView: DetailActionsView,
+  appearance: AppearanceSettingsRepository,
   private val appBarLayout: AppBarLayout,
   private val onSortClick: () -> Unit,
   private val onAdvancedMenuClick: () -> Unit,
@@ -21,7 +21,6 @@ class DetailToolbarController(
   private val onProcessClick: () -> Unit
 ) {
 
-  private val adapter = AppDetailToolbarAdapter(::onActionClick)
   private var state = defaultState()
   private var onHarmonyToggle: (() -> Unit)? = null
   private var onCompareClick: (() -> Unit)? = null
@@ -32,11 +31,7 @@ class DetailToolbarController(
   }
 
   init {
-    toolbarView.apply {
-      adapter = this@DetailToolbarController.adapter
-      layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
-      itemAnimator = null
-    }
+    toolbarView.install(appearance, ::onActionClick)
     appBarLayout.addOnOffsetChangedListener(offsetChangedListener)
   }
 
@@ -79,6 +74,7 @@ class DetailToolbarController(
   fun reset() {
     onHarmonyToggle = null
     onCompareClick = null
+    toolbarView.count = 0
     bindState(defaultState())
   }
 
@@ -95,7 +91,7 @@ class DetailToolbarController(
   private fun bindState(newState: AppDetailToolbarState) {
     if (newState == state) return
     state = newState
-    adapter.setList(state.visibleActions.map(::createItem))
+    toolbarView.actions = state.visibleActions.map(::createItem)
   }
 
   private fun onActionClick(action: AppDetailToolbarAction) {

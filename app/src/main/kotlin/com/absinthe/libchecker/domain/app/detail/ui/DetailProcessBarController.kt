@@ -4,9 +4,11 @@ import android.view.ViewGroup
 import com.absinthe.libchecker.domain.app.detail.model.ProcessBarAction
 import com.absinthe.libchecker.domain.app.detail.model.ProcessBarRenderState
 import com.absinthe.libchecker.domain.app.detail.ui.view.ProcessBarView
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 
 class DetailProcessBarController(
   private val container: ViewGroup,
+  private val appearance: AppearanceSettingsRepository,
   private val onProcessFilterChanged: (String?) -> Unit
 ) {
   private var processBarView: ProcessBarView? = null
@@ -26,7 +28,7 @@ class DetailProcessBarController(
       processBarView = null
       return
     }
-    val view = processBarView ?: ProcessBarView(container.context).also {
+    val view = processBarView ?: ProcessBarView(container.context, appearance).also {
       it.layoutParams = ViewGroup.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT

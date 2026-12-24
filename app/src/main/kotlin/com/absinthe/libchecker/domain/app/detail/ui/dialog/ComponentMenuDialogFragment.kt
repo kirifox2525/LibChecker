@@ -3,14 +3,17 @@ package com.absinthe.libchecker.domain.app.detail.ui.dialog
 import com.absinthe.libchecker.constant.Constants
 import com.absinthe.libchecker.domain.app.detail.presentation.DetailViewModel
 import com.absinthe.libchecker.domain.app.detail.ui.view.ComponentMenuView
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.absinthe.libchecker.ui.base.BaseBottomSheetViewDialogFragment
 import com.absinthe.libchecker.utils.Telemetry
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 
 class ComponentMenuDialogFragment : BaseBottomSheetViewDialogFragment<ComponentMenuView>() {
+  private val appearance: AppearanceSettingsRepository by inject()
   private val viewModel: DetailViewModel by activityViewModel()
 
-  override fun initRootView() = ComponentMenuView(requireContext())
+  override fun initRootView() = ComponentMenuView(requireContext(), appearance)
 
   override fun init() {
     maxPeekHeightPercentage = 0.8f

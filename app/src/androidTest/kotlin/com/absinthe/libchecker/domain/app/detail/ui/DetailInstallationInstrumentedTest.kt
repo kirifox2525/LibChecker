@@ -14,7 +14,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.view.descendants
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
-import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -30,11 +29,11 @@ import com.absinthe.libchecker.domain.app.detail.packageinfo.GetAppDetailPackage
 import com.absinthe.libchecker.domain.app.detail.presentation.DetailViewModel
 import com.absinthe.libchecker.domain.app.detail.statistics.AnalyzeAppStatisticRulesUseCase
 import com.absinthe.libchecker.domain.app.detail.statistics.AppStatisticAnalysisState
-import com.absinthe.libchecker.domain.app.detail.ui.adapter.AppDetailToolbarAdapter
 import com.absinthe.libchecker.domain.app.detail.ui.base.BaseDetailFragment
 import com.absinthe.libchecker.domain.app.detail.ui.controller.DetailFeatureController
 import com.absinthe.libchecker.domain.app.detail.ui.dialog.AppStatisticAnalysisBottomSheetDialogFragment
 import com.absinthe.libchecker.domain.app.detail.ui.dialog.ELFDetailDialogFragment
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailActionsView
 import com.absinthe.libchecker.domain.app.repository.InstalledAppRepository
 import com.absinthe.libchecker.domain.statistics.chart.model.StatisticCalculationKind
 import com.absinthe.libchecker.domain.statistics.chart.model.StatisticCalculationSpec
@@ -250,8 +249,7 @@ class DetailInstallationInstrumentedTest {
   }
 
   private fun AppDetailActivity.hasOnlineAction(): Boolean {
-    val adapter = findViewById<RecyclerView>(R.id.rv_toolbar).adapter as AppDetailToolbarAdapter
-    return adapter.data.any { it.action == AppDetailToolbarAction.ONLINE_RULE_ANALYSIS }
+    return findViewById<DetailActionsView>(R.id.detail_actions).actions.any { it.action == AppDetailToolbarAction.ONLINE_RULE_ANALYSIS }
   }
 
   private fun withOnlineRule(block: (ActivityScenario<AppDetailActivity>) -> Unit) {

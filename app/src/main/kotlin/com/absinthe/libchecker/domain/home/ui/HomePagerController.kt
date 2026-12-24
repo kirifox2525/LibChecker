@@ -23,7 +23,7 @@ internal class HomePagerController(
   private val host: MainActivity,
   private val pager: ViewPager2,
   private val appearance: HomeAppearanceController,
-  private val selected: (HomeDestination, Boolean) -> Unit,
+  private val selected: (HomeDestination) -> Unit,
   private val preview: (HomeDestination) -> Unit
 ) : ViewPager2.OnPageChangeCallback() {
   private var isPageTransitionRunning = false
@@ -48,14 +48,14 @@ internal class HomePagerController(
   }
 
   override fun onPageSelected(position: Int) {
-    syncSelection(animate = true)
+    syncSelection()
   }
 
   // Restoring or interrupting a transition can change the checked item without a page callback.
-  fun syncSelection(animate: Boolean = false) {
+  fun syncSelection() {
     lastTap = null
     val page = HomeDestination.requirePageIndex(pager.currentItem)
-    selected(page, animate)
+    selected(page)
   }
 
   fun selectImmediately(page: HomeDestination) {
@@ -157,7 +157,7 @@ internal class HomePagerController(
       navigateToPage(nextPageIndex)
       return
     }
-    syncSelection(animate = true)
+    syncSelection()
     appearance.appBar.updateAppbarContentUnderlap()
   }
 }

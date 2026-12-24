@@ -1,25 +1,31 @@
 package com.absinthe.libchecker.domain.app.detail.ui.dialog
 
 import android.content.DialogInterface
+import android.os.Bundle
+import android.view.View
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
+import com.absinthe.libchecker.R
 import com.absinthe.libchecker.domain.app.detail.action.AppElfDetail
-import com.absinthe.libchecker.domain.app.detail.model.ElfDetailBottomSheetState
 import com.absinthe.libchecker.domain.app.detail.navigation.EXTRA_PACKAGE_NAME
 import com.absinthe.libchecker.domain.app.detail.presentation.DetailViewModel
 import com.absinthe.libchecker.domain.app.detail.presentation.DetailViewModel.ElfDetailResult
-import com.absinthe.libchecker.domain.app.detail.ui.view.ELFInfoBottomSheetView
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailFact
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailFactsSheet
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.absinthe.libchecker.ui.base.BaseBottomSheetViewDialogFragment
 import com.absinthe.libchecker.utils.extensions.putArguments
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.activityViewModel
 import timber.log.Timber
 
 const val EXTRA_ELF_PATH = "EXTRA_ELF_PATH"
 const val EXTRA_RULE_ICON = "EXTRA_RULE_ICON"
 
-class ELFDetailDialogFragment : BaseBottomSheetViewDialogFragment<ELFInfoBottomSheetView>() {
+class ELFDetailDialogFragment : BaseBottomSheetViewDialogFragment<DetailFactsSheet>() {
 
+  private val appearance: AppearanceSettingsRepository by inject()
   private val viewModel: DetailViewModel by activityViewModel()
   private val packageName by lazy { arguments?.getString(EXTRA_PACKAGE_NAME).orEmpty() }
   private val elfPath by lazy { arguments?.getString(EXTRA_ELF_PATH).orEmpty() }
@@ -28,17 +34,16 @@ class ELFDetailDialogFragment : BaseBottomSheetViewDialogFragment<ELFInfoBottomS
     arguments?.getInt(EXTRA_RULE_ICON) ?: com.absinthe.lc.rulesbundle.R.drawable.ic_sdk_placeholder
   }
 
-  override fun initRootView(): ELFInfoBottomSheetView = ELFInfoBottomSheetView(requireContext())
+  override fun initRootView() = DetailFactsSheet(requireContext(), appearance, R.string.lib_detail_elf_info)
 
   override fun init() {
     maxPeekHeightPercentage = 0.67f
-    root.bind(
-      ElfDetailBottomSheetState.Loading(
-        title = elfTitle,
-        iconRes = ruleIcon
-      )
-    )
-    lifecycleScope.launch {
+    renderElfDetail(null)
+  }
+
+  override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    super.onViewCreated(view, savedInstanceState)
+    viewLifecycleOwner.lifecycleScope.launch {
       viewModel.elfDetailResults.collect(::handleElfDetailResult)
     }
   }
@@ -57,16 +62,28 @@ class ELFDetailDialogFragment : BaseBottomSheetViewDialogFragment<ELFInfoBottomS
     }.getOrNull()?.let(::renderElfDetail)
   }
 
-  private fun renderElfDetail(info: AppElfDetail) {
+  private fun renderElfDetail(info: AppElfDetail?) {
+    val loading = getString(R.string.loading)
+    val empty = getString(R.string.empty_list)
     root.bind(
-      ElfDetailBottomSheetState.Content(
-        title = elfTitle,
-        iconRes = ruleIcon,
-        dependenciesText = info.deps.joinToString(", "),
-        entryPointsText = info.entryPoints.joinToString(System.lineSeparator()) {
-          "◉${Typography.nbsp}$it"
-        },
-        isStripped = info.isStripped
+      elfTitle,
+      ruleIcon,
+      listOf(
+        DetailFact(getString(R.string.lib_detail_dependency_tip), info?.deps?.joinToString(", ")?.ifBlank { empty } ?: loading, R.drawable.ic_content),
+        DetailFact(
+          getString(R.string.lib_detail_entry_points_tip),
+          info?.entryPoints?.joinToString(System.lineSeparator()) { "◉${Typography.nbsp}$it" }?.ifBlank { empty } ?: loading,
+          R.drawable.ic_content
+        ),
+        DetailFact(
+          getString(R.string.lib_detail_optimization_tip),
+          when (info?.isStripped) {
+            true -> getString(R.string.lib_detail_optimization_on)
+            false -> getString(R.string.lib_detail_optimization_off)
+            null -> loading
+          },
+          if (info?.isStripped == true) R.drawable.ic_yes else R.drawable.ic_no
+        )
       )
     )
   }

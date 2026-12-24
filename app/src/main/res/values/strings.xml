@@ -514,4 +514,8 @@
   <string name="appearance_navigation_classic">Classic Miuix navigation</string>
   <string name="expand_home_sidebar">Show sidebar</string>
   <string name="collapse_home_sidebar">Hide sidebar</string>
+  <string name="detail_target_sdk">Target</string>
+  <string name="detail_min_sdk">Min</string>
+  <string name="detail_compile_sdk">Compile</string>
+  <string name="detail_package_size">Size</string>
 </resources>

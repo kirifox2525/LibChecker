@@ -5,13 +5,10 @@
   android:layout_height="match_parent"
   android:orientation="vertical">
 
-  <com.google.android.material.tabs.TabLayout
+  <com.absinthe.libchecker.domain.app.detail.ui.view.DetailTabsView
     android:id="@+id/tab_layout"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:background="?android:colorBackground"
-    app:tabGravity="start"
-    app:tabMode="scrollable" />
+    android:layout_height="wrap_content" />
 
   <com.absinthe.libchecker.domain.app.detail.ui.view.ComponentRecyclerView
     android:id="@android:id/list"

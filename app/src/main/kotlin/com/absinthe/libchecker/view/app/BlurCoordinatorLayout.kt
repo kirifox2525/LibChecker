@@ -8,7 +8,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
@@ -18,18 +17,22 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
 import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.Density
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.animation.addListener
-import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.withClip
-import androidx.core.graphics.withSave
 import androidx.core.graphics.withScale
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.viewpager2.widget.ViewPager2
 import com.absinthe.libchecker.R
 import com.absinthe.libchecker.compat.BackdropBlurCompat
 import com.absinthe.libchecker.utils.OsUtils
-import com.absinthe.libchecker.view.drawable.setG2Shape
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.motion.MotionUtils
@@ -38,6 +41,7 @@ import kotlin.math.ceil
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import top.yukonga.miuix.kmp.blur.Backdrop
 
 internal fun CoordinatorLayout.installAppbarBlur(contentViewId: Int, enabled: Boolean): BlurCoordinatorLayout? {
   if (!OsUtils.atLeastT()) return null
@@ -88,11 +92,6 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
   private var contentUnderlapsAppbar = false
   private var originalNavElevation: Float = 0f
   private var floatingNavProgress: Float = 0f
-  private val navClipPath = Path()
-  private val navStrokePath = Path()
-  private var navStrokeGradient: LinearGradient? = null
-  private var navStrokeTop = Float.NaN
-  private var navStrokeBottom = Float.NaN
   private var originalViewPagerBehavior: CoordinatorLayout.Behavior<*>? = null
   private val contentBackgroundColor by lazy(LazyThreadSafetyMode.NONE) {
     resolveThemeColor(android.R.attr.colorBackground) ?: Color.BLACK
@@ -107,12 +106,6 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     val nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
     nightMode == Configuration.UI_MODE_NIGHT_YES
   }
-  private val outlineColor by lazy(LazyThreadSafetyMode.NONE) {
-    resolveThemeColor(com.google.android.material.R.attr.colorOutline)
-      ?.let { 0x40000000 or (it and 0x00FFFFFF) }
-      ?: 0x33000000
-  }
-
   private var topLight: EdgeLight? = null
   private var bottomLight: EdgeLight? = null
   private var edgeLightLayer: View? = null
@@ -152,16 +145,49 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
 
   // Null inherits the previous global blur behavior until the user makes a choice.
   private var navigationBlurOverride: Boolean? = null
-  private var glassRequested = false
-  private var glass: NavigationGlass? = null
+  internal var navigationGlassRequested = false
+    private set
   internal val navigationBlurEnabled get() = navigationBlurOverride ?: blurEnabled
-  internal val navigationGlassEnabled get() = glassRequested && floatingNavProgress == 1f && navigationBlurEnabled
+  internal val navigationGlassEnabled get() = navigationGlassRequested && floatingNavProgress == 1f && navigationBlurEnabled
+
+  // The pager is still a View. Supply the already recorded pixels to the official
+  // GlassNavigationBar; it owns the capsule, clip, shadow, selection and effects.
+  internal val floatingNavigationBackdrop: Backdrop = object : Backdrop {
+    override val isCoordinatesDependent = true
+    private val location = IntArray(2)
+
+    override fun DrawScope.drawBackdrop(
+      density: Density,
+      coordinates: LayoutCoordinates?,
+      layerBlock: (GraphicsLayerScope.() -> Unit)?,
+      downscaleFactor: Float
+    ) {
+      val source = contentNode?.takeIf { it.hasDisplayList() } ?: return
+      if (coordinates?.isAttached != true) return
+      val position = coordinates.positionInWindow()
+      getLocationInWindow(location)
+      val dx = position.x - location[0]
+      val dy = position.y - location[1]
+      val scale = 1f / downscaleFactor.coerceAtLeast(1f)
+      drawIntoCanvas { canvas ->
+        val native = canvas.nativeCanvas
+        if (!native.isHardwareAccelerated) return@drawIntoCanvas
+        val save = native.save()
+        try {
+          native.scale(scale, scale)
+          native.translate(-dx, -dy)
+          native.drawRenderNode(source)
+        } finally {
+          native.restoreToCount(save)
+        }
+      }
+    }
+  }
 
   internal fun setNavigationEffect(blur: Boolean?, glassEnabled: Boolean) {
-    if (navigationBlurOverride == blur && glassRequested == glassEnabled) return
+    if (navigationBlurOverride == blur && navigationGlassRequested == glassEnabled) return
     navigationBlurOverride = blur
-    glassRequested = glassEnabled
-    if (!glassEnabled) glass = null
+    navigationGlassRequested = glassEnabled
     if (!navigationBlurEnabled) navigationBackdrop.clear()
     updateBarVisuals()
     invalidate()
@@ -234,8 +260,6 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     if (floatingNavProgress == progress) return
     floatingNavProgress = progress
     if (navigationBlurEnabled) {
-      val density = resources.displayMetrics.density
-      originalNavElevation = (3f - 2f * progress) * density
       updateBarVisuals()
     }
     invalidate()
@@ -324,25 +348,15 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
         val appbarSource = obtainAppbarSourceNode(content, appbar.bottom + appbarBlurOffsetPx.roundToInt())
         drawAppbarBlur(canvas, appbarSource)
       }
-      if (navigationBlurEnabled && navView != null && navView.alpha > 0f) {
-        val navSource = if (BackdropBlurCompat.isSupported && !navigationGlassEnabled) content else obtainNavDownsampleNode(content)
+      if (navigationBlurEnabled && floatingNavProgress <= 0.5f && navView != null && navView.alpha > 0f) {
+        val navSource = if (BackdropBlurCompat.isSupported) content else obtainNavDownsampleNode(content)
         drawNavBlur(canvas, navSource, navView)
       }
     }
 
     edgeLightLayer?.let { drawVisibleChild(canvas, it) }
     appbar?.let { drawChild(canvas, it, drawingTime) }
-    navigation?.let {
-      val floatingBottom = navigationBlurEnabled && it is BottomNavigationView && floatingNavProgress > 0f
-      canvas.withSave {
-        // The translucent navigation background must not receive its own shadow.
-        if (floatingBottom) clipOutPath(navClipPath)
-        enableZ()
-        drawChild(this, it, drawingTime)
-        disableZ()
-      }
-      if (floatingBottom) drawChild(canvas, it, drawingTime)
-    }
+    navigation?.let { drawChild(canvas, it, drawingTime) }
   }
 
   private var suppressManagedChildDraw = false
@@ -418,7 +432,7 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     val downsample = NAV_BACKDROP_DOWNSAMPLE
     val targetW = (source.width / downsample).coerceAtLeast(1)
     val sourceH = (source.height / downsample).coerceAtLeast(1)
-    val contentOffset = calculateBackdropContentOffset(FLOATING_NAV_BLUR_RADIUS_PX)
+    val contentOffset = calculateBackdropContentOffset(NAV_BLUR_RADIUS_PX)
     val targetH = calculateBackdropTextureHeight(sourceH, contentOffset)
     navDownsampleNode?.let { node ->
       if (node.width == targetW && node.height == targetH && node.hasDisplayList()) {
@@ -497,7 +511,7 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
   }
 
   private val navBlurRadiusPx: Float
-    get() = NAV_BLUR_RADIUS_PX + (FLOATING_NAV_BLUR_RADIUS_PX - NAV_BLUR_RADIUS_PX) * floatingNavProgress
+    get() = NAV_BLUR_RADIUS_PX
 
   private fun obtainNavBlurEffect(): RenderEffect {
     val radius = navBlurRadiusPx
@@ -608,64 +622,12 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     source: RenderNode,
     navView: BottomNavigationView
   ) {
-    if (floatingNavProgress > 0f) {
-      val left = (navView.left + navView.translationX).coerceAtLeast(0f)
-      val right = (navView.right + navView.translationX).coerceAtMost(width.toFloat())
-      val top = navView.top + navView.translationY
-      val bottom = navView.bottom + navView.translationY
-      if (top >= height || bottom <= top || left >= right) return
-
-      val cornerRadius = ((bottom - top) / 2f) * floatingNavProgress
-      navClipPath.setG2Shape(left, top, right, bottom, cornerRadius, cornerSmoothing = FLOATING_NAV_CORNER_SMOOTHING)
-      canvas.withClip(navClipPath) {
-        drawNavBackdrop(this, source, left, top, right, bottom)
-      }
-
-      val strokeWidth = dividerHeightPx()
-      val strokePaint = obtainScrimPaint()
-      strokePaint.shader = null
-      strokePaint.style = Paint.Style.STROKE
-      strokePaint.strokeWidth = strokeWidth
-      strokePaint.blendMode = BlendMode.SRC_OVER
-      val strokeAlpha = ((outlineColor ushr 24) * floatingNavProgress).roundToInt()
-      strokePaint.color = (outlineColor and 0x00FFFFFF) or (strokeAlpha shl 24)
-      if (isNightMode) {
-        if (navStrokeGradient == null || navStrokeTop != top || navStrokeBottom != bottom) {
-          navStrokeGradient = LinearGradient(
-            0f,
-            top,
-            0f,
-            bottom,
-            0x52FFFFFF,
-            0x14FFFFFF,
-            Shader.TileMode.CLAMP
-          )
-          navStrokeTop = top
-          navStrokeBottom = bottom
-        }
-        strokePaint.shader = navStrokeGradient
-        strokePaint.alpha = (255 * floatingNavProgress).roundToInt()
-      }
-      val halfStroke = strokeWidth / 2f
-      navStrokePath.setG2Shape(
-        left + halfStroke,
-        top + halfStroke,
-        right - halfStroke,
-        bottom - halfStroke,
-        (cornerRadius - halfStroke).coerceAtLeast(0f),
-        cornerSmoothing = FLOATING_NAV_CORNER_SMOOTHING
-      )
-      canvas.drawPath(navStrokePath, strokePaint)
-      drawNavDivider(canvas, top, floatingNavProgress)
-    } else {
-      val top = navView.top + navView.translationY
-      if (top >= height) return
-      val bottom = height.toFloat()
-
-      canvas.withClip(0f, top, width.toFloat(), bottom) {
-        drawNavBackdrop(this, source, 0f, top, width.toFloat(), bottom)
-        drawNavDivider(this, top, 0f)
-      }
+    val top = navView.top + navView.translationY
+    if (top >= height) return
+    val bottom = minOf(height.toFloat(), top + navView.height)
+    if (bottom <= top) return
+    canvas.withClip(0f, top, width.toFloat(), bottom) {
+      drawNavBackdrop(this, source, 0f, top, width.toFloat(), bottom)
     }
   }
 
@@ -677,17 +639,6 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     right: Float,
     bottom: Float
   ) {
-    if (navigationGlassEnabled) {
-      val lens = glass ?: NavigationGlass().also { glass = it }
-      lens.draw(canvas, source, navBackdropContentOffset, left, top, right - left, bottom - top)
-      val tint = obtainScrimPaint()
-      tint.shader = null
-      tint.style = Paint.Style.FILL
-      tint.blendMode = BlendMode.SRC_OVER
-      tint.color = (blurSurfaceColor and 0x00FFFFFF) or (if (isNightMode) 0x77000000 else 0x55000000)
-      canvas.drawRect(left, top, right, bottom, tint)
-      return
-    }
     // Filter before adding the tint: otherwise the opaque base fill hides the backdrop.
     if (!navigationBackdrop.draw(
         canvas,
@@ -709,23 +660,12 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     drawSurfaceTint(canvas, top, bottom)
   }
 
-  private fun drawNavDivider(canvas: Canvas, top: Float, floatingProgress: Float) {
-    val alpha = fadingNavDividerAlpha(outlineColor ushr 24, floatingProgress)
-    if (alpha == 0) return
-    val paint = obtainScrimPaint()
-    paint.shader = null
-    paint.style = Paint.Style.FILL
-    paint.blendMode = BlendMode.SRC_OVER
-    paint.color = (outlineColor and 0x00FFFFFF) or (alpha shl 24)
-    canvas.drawRect(0f, top, width.toFloat(), top + dividerHeightPx(), paint)
-  }
-
   private fun drawSurfaceTint(canvas: Canvas, top: Float, bottom: Float) {
     val paint = obtainScrimPaint()
     paint.shader = null
     paint.blendMode = BlendMode.SRC_OVER
     paint.color = if (isNightMode) {
-      darkNavigationTintColor(blurSurfaceColor, floatingNavProgress)
+      (blurSurfaceColor and 0x00FFFFFF) or 0xCC000000.toInt()
     } else {
       (surfaceColor and 0x00FFFFFF) or (NAV_TINT_ALPHA shl 24)
     }
@@ -753,8 +693,6 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     }
   }
 
-  private fun dividerHeightPx(): Float = DIVIDER_HEIGHT_DP * resources.displayMetrics.density
-
   private val appbarBlurOffsetPx: Float
     get() = APPBAR_BLUR_OFFSET_DP * resources.displayMetrics.density
 
@@ -769,7 +707,7 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     calculateBackdropContentOffset(appbarBlurRadiusPx).toFloat()
   }
   private val navBackdropContentOffset by lazy(LazyThreadSafetyMode.NONE) {
-    calculateBackdropContentOffset(FLOATING_NAV_BLUR_RADIUS_PX).toFloat()
+    calculateBackdropContentOffset(NAV_BLUR_RADIUS_PX).toFloat()
   }
 
   private fun captureBarBackgrounds() {
@@ -803,10 +741,7 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     findViewById<View>(R.id.nav_view)?.let { navView ->
       val navProgress = navigationBlurOverride?.let { if (it) 1f else 0f } ?: blurProgress
       navView.background?.alpha = blurBackgroundAlpha(navProgress)
-      val elevationDp = if (isNightMode && navView is BottomNavigationView) 6f else 1f
-      val floatingElevation = elevationDp * resources.displayMetrics.density * floatingNavProgress
-      navView.elevation = originalNavElevation * (1f - navProgress) + floatingElevation * navProgress
-      (navView as? FloatingNavigationBar)?.setBlurProgress(navProgress)
+      navView.elevation = if (floatingNavProgress <= 0.5f) originalNavElevation * (1f - navProgress) else 0f
     }
     findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)?.background?.alpha = backgroundAlpha
   }
@@ -819,7 +754,6 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     appbarMaskAnimator?.cancel()
     appbarMaskAnimator = null
     navigationBackdrop.clear()
-    glass = null
     contentNode = null
     appbarSourceNode = null
     navDownsampleNode = null
@@ -828,7 +762,6 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     appbarBlur = null
     navBlurEffect = null
     scrimPaint = null
-    navStrokeGradient = null
     appbarTintPaint = null
     appbarTintTop = Float.NaN
     appbarTintBottom = Float.NaN
@@ -842,11 +775,9 @@ class BlurCoordinatorLayout @JvmOverloads constructor(
     // Miuix's progressive app bar recipe uses a 10dp radius and a 30% surface blend.
     private const val APPBAR_BLUR_OFFSET_DP = 24f
     private const val NAV_BLUR_RADIUS_PX = 10f
-    private const val FLOATING_NAV_BLUR_RADIUS_PX = 12f
     private const val APPBAR_TINT_STOP_COUNT = 9
     private const val NAV_TINT_ALPHA = 0x99
     private const val BASE_FILL_ALPHA_MASK = 0xE6FFFFFFL // 90% opaque base so empty areas still look like glass
-    private const val DIVIDER_HEIGHT_DP = 1f
   }
 }
 
@@ -874,14 +805,6 @@ internal fun calculateDownsampledBlurRadius(
 internal fun opaqueBackdropColor(color: Int): Int = color or 0xFF000000.toInt()
 
 internal fun blurBackgroundAlpha(progress: Float): Int = ((1f - progress.coerceIn(0f, 1f)) * OPAQUE_LAYER_ALPHA).roundToInt()
-
-internal fun fadingNavDividerAlpha(baseAlpha: Int, floatingProgress: Float): Int = (baseAlpha.coerceIn(0, 255) * (1f - floatingProgress.coerceIn(0f, 1f))).roundToInt()
-
-internal fun darkNavigationTintColor(surfaceColor: Int, floatingProgress: Float): Int = ColorUtils.blendARGB(
-  (surfaceColor and 0x00FFFFFF) or 0xCC000000.toInt(),
-  (surfaceColor and 0x00FFFFFF) or 0x8C000000.toInt(),
-  floatingProgress.coerceIn(0f, 1f)
-)
 
 internal fun progressiveSurfaceTintAlpha(
   progress: Float,

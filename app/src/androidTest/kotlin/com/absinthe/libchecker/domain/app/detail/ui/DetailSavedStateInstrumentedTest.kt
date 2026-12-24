@@ -14,8 +14,9 @@ import com.absinthe.libchecker.domain.app.detail.model.DetailExtraBean
 import com.absinthe.libchecker.domain.app.detail.navigation.DetailTabNavigation
 import com.absinthe.libchecker.domain.app.detail.navigation.detailExtra
 import com.absinthe.libchecker.domain.app.detail.ui.controller.DetailTabController
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailTabsView
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.absinthe.libchecker.utils.OsUtils
-import com.google.android.material.tabs.TabLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -23,6 +24,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.core.context.GlobalContext
 
 @RunWith(AndroidJUnit4::class)
 class DetailSavedStateInstrumentedTest {
@@ -148,15 +150,18 @@ class DetailSavedStateInstrumentedTest {
 
   @Test
   fun reselectingVisibleNativeCancelsDelayedStaticNavigation() {
-    ActivityScenario.launch(AppDetailActivity::class.java).use { scenario ->
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val intent = Intent(context, AppDetailActivity::class.java).putExtra(Intent.EXTRA_PACKAGE_NAME, context.packageName)
+    ActivityScenario.launch<AppDetailActivity>(intent).use { scenario ->
       scenario.onActivity { host ->
-        val tabs = TabLayout(host)
+        val tabs = DetailTabsView(host)
         val pager = ViewPager2(host)
         var navigation = DetailTabNavigation().locate(STATIC, "library")
-        val controller = DetailTabController(host, pager, tabs, { _, type -> navigation = navigation.select(type) }, {})
+        val controller = DetailTabController(host, pager, tabs, GlobalContext.get().get<AppearanceSettingsRepository>(), { _, type -> navigation = navigation.select(type) }, {})
         val spec = DetailTabSpec(listOf(DetailTabItem(NATIVE, "Native")))
         controller.setup("example", 1, spec)
-        tabs.getTabAt(0)!!.select()
+        controller.render(NATIVE, false) { "Static" }
+        tabs.select(NATIVE.toString())
         navigation = navigation.resolve(listOf(NATIVE, STATIC), staticPending = false)
         controller.render(navigation.selectedType, true) { "Static" }
         assertEquals(NATIVE, navigation.selectedType)

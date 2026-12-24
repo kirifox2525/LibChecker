@@ -1,11 +1,9 @@
 package com.absinthe.libchecker.domain.app.detail.ui
 
 import android.content.Intent
-import android.graphics.drawable.TransitionDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.ViewGroup
-import android.widget.TextView
 import androidx.appcompat.widget.SearchView
 import androidx.core.view.children
 import androidx.core.view.descendants
@@ -38,13 +36,13 @@ import com.absinthe.libchecker.domain.app.detail.ui.dialog.EXTRA_SIGNATURE_DETAI
 import com.absinthe.libchecker.domain.app.detail.ui.dialog.LibDetailDialogFragment
 import com.absinthe.libchecker.domain.app.detail.ui.dialog.PermissionDetailDialogFragment
 import com.absinthe.libchecker.domain.app.detail.ui.dialog.SignatureDetailBSDFragment
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailTabsView
 import com.absinthe.libchecker.domain.app.detail.ui.view.FeatureLabelView
 import com.absinthe.libchecker.domain.app.detail.ui.view.ProcessBarView
 import com.absinthe.libchecker.domain.statistics.reference.ui.EXTRA_REF_NAME
 import com.absinthe.libchecker.domain.statistics.reference.ui.EXTRA_REF_TYPE
 import com.absinthe.libchecker.utils.PackageUtils
 import com.absinthe.libchecker.utils.elf.NativeLibraryAnalyzer.is16KBAligned
-import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -109,7 +107,7 @@ class DetailFiltersInstrumentedTest {
     try {
       await("native page ready") { select(NATIVE) && findViewById<ViewPager2>(R.id.viewpager).isLaidOut }
       val pager = activity.findViewById<ViewPager2>(R.id.viewpager)
-      val tabs = activity.findViewById<TabLayout>(R.id.tab_layout)
+      val tabs = activity.findViewById<DetailTabsView>(R.id.tab_layout)
       var sawIntermediateOffset = false
       val callback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
@@ -121,7 +119,7 @@ class DetailFiltersInstrumentedTest {
         for (position in listOf(1, 0)) {
           onActivity {
             sawIntermediateOffset = false
-            checkNotNull(tabs.getTabAt(position)).view.performClick()
+            tabs.select(tabs.entries[position].key)
           }
           await("tab $position settled") {
             pager.currentItem == position && pager.scrollState == ViewPager2.SCROLL_STATE_IDLE && activePage != null
@@ -185,7 +183,7 @@ class DetailFiltersInstrumentedTest {
       val list = activePage!!.getRecyclerView()
       val row = list.findViewHolderForAdapterPosition(0)?.itemView as? ViewGroup ?: return false
       val name = names().firstOrNull()?.substringAfterLast('.') ?: return false
-      return !list.isLayoutRequested && row.descendants.filterIsInstance<TextView>().any { name in it.text }
+      return !list.isLayoutRequested && row.contentDescription?.contains(name) == true
     }
     try {
       await("services") { select(SERVICE) && names().size > 1 && firstRowMatches() }
@@ -279,7 +277,7 @@ class DetailFiltersInstrumentedTest {
         val list = activePage?.getRecyclerView() ?: return@await false
         if (nav.selectedType != PERMISSION || nav.pending != null || nav.highlights[PERMISSION] != permission) return@await false
         val index = names().indexOf(permission)
-        index >= 0 && list.findViewHolderForAdapterPosition(index)?.itemView?.background is TransitionDrawable
+        index >= 0 && list.findViewHolderForAdapterPosition(index)?.itemView?.isActivated == true
       }
       await("ELF discovery runs without opening the native list") { model.contentState.nativeLibTabs.value?.isNotEmpty() == true }
       onActivity { assertEquals(null, it.model.contentState.nativeLibItems.value) }
@@ -395,7 +393,7 @@ class DetailFiltersInstrumentedTest {
       await("native and static discovery") {
         select(NATIVE) && model.tabs.state.value.hasStatic != null && names().isNotEmpty()
       }
-      fun AppDetailActivity.abiTabs() = activePage!!.requireView().findViewById<TabLayout>(R.id.tab_layout)
+      fun AppDetailActivity.abiTabs() = activePage!!.requireView().findViewById<DetailTabsView>(R.id.tab_layout)
       lateinit var selected: String
       onActivity { host ->
         val tabs = host.model.tabs
@@ -405,16 +403,15 @@ class DetailFiltersInstrumentedTest {
         assumeTrue("Requires a multi-ABI installation", state.abis.size > 1)
         selected = state.abis.first { it != state.selectedAbi }
         val layout = host.abiTabs()
-        val original = checkNotNull(layout.getTabAt(layout.selectedTabPosition))
-        val alternate = checkNotNull(layout.getTabAt(state.abis.indexOf(selected)))
-        alternate.select()
-        original.select()
-        alternate.select()
+        val original = checkNotNull(layout.selectedKey)
+        layout.select(selected)
+        layout.select(original)
+        layout.select(selected)
       }
       fun AppDetailActivity.matchesAbi(): Boolean {
         val expected = model.contentState.nativeLibItemsFor(selected) ?: return false
         return select(NATIVE) && model.tabs.state.value.selectedAbi == selected &&
-          abiTabs().getTabAt(abiTabs().selectedTabPosition)?.text == selected &&
+          abiTabs().selectedKey == selected &&
           names().sorted() == expected.map { it.name }.sorted() && names().isNotEmpty()
       }
       await("latest ABI wins") { matchesAbi() }

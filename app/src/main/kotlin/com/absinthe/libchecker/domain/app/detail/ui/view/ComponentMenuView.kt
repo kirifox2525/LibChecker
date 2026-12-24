@@ -1,114 +1,73 @@
 package com.absinthe.libchecker.domain.app.detail.ui.view
 
 import android.content.Context
-import android.widget.LinearLayout
-import androidx.core.widget.NestedScrollView
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.absinthe.libchecker.R
 import com.absinthe.libchecker.annotation.ACTIVITY
 import com.absinthe.libchecker.domain.app.detail.model.ComponentMenuState
-import com.absinthe.libchecker.domain.app.detail.model.LibStringRenderState
-import com.absinthe.libchecker.domain.app.detail.ui.adapter.LibStringAdapter
+import com.absinthe.libchecker.domain.app.detail.model.LibStringComponentItemDisplay
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.absinthe.libchecker.ui.app.MenuOptionItem
-import com.absinthe.libchecker.ui.app.MenuOptionItemView
-import com.absinthe.libchecker.utils.extensions.dp
-import com.absinthe.libchecker.utils.extensions.getColorByAttr
-import com.absinthe.libchecker.utils.extensions.getColorStateListByAttr
-import com.absinthe.libchecker.utils.extensions.setSmoothRoundCorner
+import com.absinthe.libchecker.ui.theme.LcSize
+import com.absinthe.libchecker.ui.theme.setLibCheckerContent
+import com.absinthe.libchecker.utils.extensions.dp as px
 import com.absinthe.libchecker.view.app.BottomSheetScaffoldView
-import com.absinthe.libchecker.view.app.WrappingRowLayout
-import com.google.android.material.card.MaterialCardView
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 
-class ComponentMenuView(context: Context) : BottomSheetScaffoldView(context) {
-  private val itemAdapter = LibStringAdapter(type = ACTIVITY)
-  private val componentStyleDemoView = RecyclerView(context).apply {
-    setPadding(0, 8.dp, 0, 8.dp)
-    overScrollMode = OVER_SCROLL_NEVER
-    layoutManager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
-    adapter = itemAdapter
-  }
-
-  private val itemView = MaterialCardView(context).apply {
-    layoutParams = LayoutParams(
-      LayoutParams.MATCH_PARENT,
-      LayoutParams.WRAP_CONTENT
-    ).also {
-      it.topMargin = 8.dp
-    }
-    setSmoothRoundCorner(20.dp)
-    overScrollMode = OVER_SCROLL_NEVER
-    strokeColor = context.getColorByAttr(com.google.android.material.R.attr.colorOutlineVariant)
-    setCardBackgroundColor(
-      context.getColorStateListByAttr(
-        com.google.android.material.R.attr.colorSurfaceContainerHigh
-      )
-    )
-    addView(componentStyleDemoView)
-  }
-
-  private val componentOptionsLayout = createOptionsLayout()
+class ComponentMenuView(context: Context, appearance: AppearanceSettingsRepository) : BottomSheetScaffoldView(context) {
+  private var state by mutableStateOf<ComponentMenuState?>(null)
+  private var onChanged: (MenuOptionItem, Boolean) -> Unit = { _, _ -> }
 
   init {
-    setPadding(16.dp, 16.dp, 16.dp, 0)
-    header.title.text = context.getString(R.string.advanced_menu)
-    componentStyleDemoView.isNestedScrollingEnabled = false
+    setPaddingRelative(16.px, 12.px, 16.px, 0)
+    header.title.setText(R.string.advanced_menu)
     addContentView(
-      NestedScrollView(context).apply {
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
-        addView(
-          LinearLayout(context).apply {
-            orientation = VERTICAL
-            setPadding(0, 0, 0, 16.dp)
-            addView(itemView)
-            addView(componentOptionsLayout)
+      ComposeView(context).apply {
+        setLibCheckerContent(appearance) {
+          val current = state ?: return@setLibCheckerContent
+          Column(
+            Modifier.fillMaxWidth().nestedScroll(rememberNestedScrollInteropConnection())
+              .verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+          ) {
+            Card(Modifier.fillMaxWidth(), cornerRadius = LcSize.cardRadius) {
+              current.componentDemoItems.forEach { item ->
+                val display = LibStringComponentItemDisplay.create(item, ACTIVITY, current.itemDisplayOptions, false)
+                DetailRowContent(DetailRowView.Render(display, "", current.colorfulRuleIcon, false))
+              }
+            }
+            Card(Modifier.fillMaxWidth(), cornerRadius = LcSize.cardRadius) {
+              current.componentOptions.forEach { option ->
+                SwitchPreference(
+                  title = stringResource(option.labelRes),
+                  checked = option.isChecked,
+                  onCheckedChange = { onChanged(option, it) }
+                )
+              }
+            }
           }
-        )
+        }
       }
     )
   }
 
   fun bind(state: ComponentMenuState, onChanged: (MenuOptionItem, Boolean) -> Unit) {
-    bindComponentDemo(state)
-    componentOptionsLayout.renderOptions(state.componentOptions, onChanged)
-  }
-
-  private fun createOptionsLayout(): WrappingRowLayout {
-    return WrappingRowLayout(context).apply {
-      layoutParams = LayoutParams(
-        LayoutParams.MATCH_PARENT,
-        LayoutParams.WRAP_CONTENT
-      ).also {
-        it.topMargin = 8.dp
-      }
-    }
-  }
-
-  private fun WrappingRowLayout.renderOptions(
-    items: List<MenuOptionItem>,
-    onCheckedChanged: (MenuOptionItem, Boolean) -> Unit
-  ) {
-    items.forEachIndexed { index, item ->
-      val itemView = getChildAt(index) as? MenuOptionItemView
-        ?: MenuOptionItemView(
-          context = context,
-          dispatchCheckedChangeImmediately = true
-        ).also { addView(it, index) }
-      itemView.bind(item) { isChecked -> onCheckedChanged(item, isChecked) }
-    }
-    while (childCount > items.size) {
-      removeViewAt(childCount - 1)
-    }
-  }
-
-  private fun bindComponentDemo(state: ComponentMenuState) {
-    itemAdapter.setList(state.componentDemoItems)
-    itemAdapter.bind(
-      LibStringRenderState(
-        itemDisplayOptions = state.itemDisplayOptions,
-        colorfulRuleIcon = state.colorfulRuleIcon
-      ),
-      refreshItems = true
-    )
+    this.onChanged = onChanged
+    this.state = state
   }
 }

@@ -2,14 +2,18 @@ package com.absinthe.libchecker.domain.home
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Looper
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.appcompat.widget.Toolbar
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -20,6 +24,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.absinthe.libchecker.R
+import com.absinthe.libchecker.domain.home.presentation.HomeDestination
 import com.absinthe.libchecker.domain.home.ui.HomeImeAnimationController
 import com.absinthe.libchecker.domain.home.ui.MainActivity
 import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
@@ -33,12 +38,14 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.core.context.GlobalContext
 
 @RunWith(AndroidJUnit4::class)
 class HomeImeNavigationInstrumentedTest {
+  @get:Rule val compose = createEmptyComposeRule()
   private val appearanceSettings: AppearanceSettingsRepository get() = GlobalContext.get().get()
 
   @Test
@@ -60,12 +67,21 @@ class HomeImeNavigationInstrumentedTest {
   }
 
   @Test
-  fun selectionAnimationFollowsResizedNavigationInBothLayoutDirections() {
+  fun recentVisitAnchorsFollowResizedNavigationInBothLayoutDirections() {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     ActivityScenario.launch(MainActivity::class.java).use { scenario ->
       for (direction in listOf(View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL)) {
         lateinit var nav: FloatingBottomNavigationView
-        var resizedDuringAnimation = false
+        var firstDistance = 0
+        fun anchorDistance(): Int {
+          fun center(id: Int): Int {
+            val item = nav.findViewById<View>(id)
+            val rect = android.graphics.Rect(0, 0, item.width, item.height)
+            nav.offsetDescendantRectToMyCoords(item, rect)
+            return rect.centerX()
+          }
+          return center(R.id.navigation_snapshot) - center(R.id.navigation_app_list)
+        }
         scenario.onActivity { activity ->
           nav = FloatingBottomNavigationView(activity).apply {
             layoutDirection = direction
@@ -78,27 +94,15 @@ class HomeImeNavigationInstrumentedTest {
         instrumentation.waitForIdleSync()
         scenario.onActivity {
           assertEquals(400, nav.width)
-          val thumb = nav.getChildAt(0)
-          nav.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-              val translation = kotlin.math.abs(thumb.translationX)
-              if (translation > 0f && translation < 200f) {
-                resizedDuringAnimation = true
-                nav.viewTreeObserver.removeOnPreDrawListener(this)
-                nav.layoutParams = nav.layoutParams.apply { width = 800 }
-              }
-              return true
-            }
-          })
-          nav.setSelectedIndex(2)
+          firstDistance = anchorDistance()
+          assertTrue(if (direction == View.LAYOUT_DIRECTION_RTL) firstDistance < 0 else firstDistance > 0)
+          nav.layoutParams = nav.layoutParams.apply { width = 800 }
         }
-        SystemClock.sleep(700)
+        instrumentation.waitForIdleSync()
         scenario.onActivity {
           try {
-            assertTrue("The resize must overlap the selection animation", resizedDuringAnimation)
             assertEquals(800, nav.width)
-            val sign = if (direction == View.LAYOUT_DIRECTION_RTL) -1f else 1f
-            assertEquals("The thumb must use the final item width", sign * 400f, nav.getChildAt(0).translationX, 1f)
+            assertTrue(kotlin.math.abs(anchorDistance()) > kotlin.math.abs(firstDistance))
           } finally {
             (nav.parent as ViewGroup).removeView(nav)
           }
@@ -152,6 +156,22 @@ class HomeImeNavigationInstrumentedTest {
     }
   }
 
+  private fun tapSearch(activity: MainActivity) {
+    val toolbar = activity.findViewById<Toolbar>(R.id.toolbar)
+    val search = toolbar.findViewById<View>(R.id.search)
+    val bounds = Rect().also(search::getDrawingRect)
+    toolbar.offsetDescendantRectToMyCoords(search, bounds)
+    val time = SystemClock.uptimeMillis()
+    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+      val event = MotionEvent.obtain(time, time, action, bounds.exactCenterX(), bounds.exactCenterY(), 0)
+      try {
+        assertTrue(toolbar.dispatchTouchEvent(event))
+      } finally {
+        event.recycle()
+      }
+    }
+  }
+
   @Test
   fun listsFollowImeWhileTabsSwitchAndMiniNavigationRestores() {
     val originalFloating = appearanceSettings.isFloatingNavBar
@@ -197,7 +217,7 @@ class HomeImeNavigationInstrumentedTest {
             normalHeight = nav.height
             list = checkNotNull(findList(it.window.decorView))
             list.addOnLayoutChangeListener(listener)
-            it.findViewById<Toolbar>(R.id.toolbar).menu.findItem(R.id.search).expandActionView()
+            tapSearch(it)
           }
           awaitState("Mini navigation did not appear") { it.findViewById<FloatingBottomNavigationView>(R.id.nav_view).miniProgress >= 0.99f }
           SystemClock.sleep(400)
@@ -265,16 +285,6 @@ class HomeImeNavigationInstrumentedTest {
             assertEquals(normalWidth, nav.width)
             assertEquals(normalHeight, nav.height)
             assertEquals(0f, nav.translationY, 0.01f)
-            val thumb = nav.getChildAt(0)
-            val selectedItem = nav.findViewById<View>(target)
-            val selectedBounds = android.graphics.Rect(0, 0, selectedItem.width, selectedItem.height)
-            nav.offsetDescendantRectToMyCoords(selectedItem, selectedBounds)
-            assertEquals(
-              "The thumb must settle over the selected tab after IME resizing",
-              selectedBounds.exactCenterX(),
-              thumb.x + thumb.width / 2f,
-              1f
-            )
             val behavior = (nav.layoutParams as CoordinatorLayout.LayoutParams).behavior as InvalidatingHideBottomViewOnScrollBehavior
             assertTrue(behavior.isScrolledUp)
             assertEquals(View.VISIBLE, nav.visibility)
@@ -282,10 +292,12 @@ class HomeImeNavigationInstrumentedTest {
             assertTrue("Closing IME also updates intermediate padding", paddings.distinct().size > 2)
             list.removeOnLayoutChangeListener(listener)
           }
+          val destination = checkNotNull(HomeDestination.fromNavigationItemId(target))
+          compose.homeTab(destination).assertIsSelected()
         }
         scenario.onActivity { it.setFloatingNavBarEnabled(false) }
         SystemClock.sleep(500)
-        scenario.onActivity { it.findViewById<Toolbar>(R.id.toolbar).menu.findItem(R.id.search).expandActionView() }
+        scenario.onActivity { tapSearch(it) }
         awaitState("Keyboard did not open with floating navigation disabled") {
           ViewCompat.getRootWindowInsets(it.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
         }
@@ -303,7 +315,7 @@ class HomeImeNavigationInstrumentedTest {
             it.findViewById<View>(R.id.nav_view) !is FloatingBottomNavigationView &&
             it.findViewById<Toolbar>(R.id.toolbar).menu.findItem(R.id.search)?.isVisible == true
         }
-        scenario.onActivity { it.findViewById<Toolbar>(R.id.toolbar).menu.findItem(R.id.search).expandActionView() }
+        scenario.onActivity { tapSearch(it) }
         awaitState("Landscape keyboard did not open") {
           ViewCompat.getRootWindowInsets(it.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
         }

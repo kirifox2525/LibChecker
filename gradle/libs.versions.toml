@@ -123,6 +123,7 @@ hiddenApiBypass = "org.lsposed.hiddenapibypass:hiddenapibypass:6.2"
 lc-rules = "com.github.LibChecker:LibChecker-Rules-Bundle:48"
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
+miuix-glass = { module = "top.yukonga.miuix.kmp:miuix-glass", version.ref = "miuix" }
 miuix-icons = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol", version.ref = "miuix" }
 mpAndroidChart = "com.github.PhilJay.MPAndroidChart:MPChartLib:4.0.1"
 timber = "com.jakewharton.timber:timber:5.0.1"

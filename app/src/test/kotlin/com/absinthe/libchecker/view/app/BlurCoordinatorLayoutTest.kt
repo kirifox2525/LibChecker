@@ -82,11 +82,4 @@ class BlurCoordinatorLayoutTest {
     assertEquals(128, blurBackgroundAlpha(0.5f))
     assertEquals(0, blurBackgroundAlpha(1f))
   }
-
-  @Test
-  fun attachedDividerFadesAsFloatingOutlineAppears() {
-    assertEquals(64, fadingNavDividerAlpha(baseAlpha = 64, floatingProgress = 0f))
-    assertEquals(32, fadingNavDividerAlpha(baseAlpha = 64, floatingProgress = 0.5f))
-    assertEquals(0, fadingNavDividerAlpha(baseAlpha = 64, floatingProgress = 1f))
-  }
 }

@@ -1,46 +1,35 @@
 package com.absinthe.libchecker.domain.app.detail.ui.impl
 
 import android.view.LayoutInflater
-import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.absinthe.libchecker.annotation.NATIVE
 import com.absinthe.libchecker.databinding.FragmentLibNativeBinding
 import com.absinthe.libchecker.domain.app.detail.navigation.EXTRA_PACKAGE_NAME
 import com.absinthe.libchecker.domain.app.detail.ui.base.BaseDetailFragment
 import com.absinthe.libchecker.domain.app.detail.ui.base.EXTRA_TYPE
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailTabsView
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.absinthe.libchecker.utils.extensions.putArguments
-import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
 
 class NativeAnalysisFragment : BaseDetailFragment<FragmentLibNativeBinding>() {
+
+  private val appearance: AppearanceSettingsRepository by inject()
 
   override fun inflateBinding(inflater: LayoutInflater) = FragmentLibNativeBinding.inflate(inflater)
 
   override fun getRecyclerView() = binding.list
   override fun init() {
     super.init()
-    binding.apply {
-      tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-        override fun onTabSelected(tab: TabLayout.Tab) {
-          if (session == viewModel.tabs.session) viewModel.tabs.selectAbi(tab.text.toString())
-        }
-
-        override fun onTabUnselected(tab: TabLayout.Tab?) {}
-        override fun onTabReselected(tab: TabLayout.Tab?) {}
-      })
+    binding.tabLayout.install(appearance, "detail_abi_tabs") { abi ->
+      if (session == viewModel.tabs.session) viewModel.tabs.selectAbi(abi)
     }
-
     viewLifecycleOwner.lifecycleScope.launch {
       viewModel.tabs.state.collect { state ->
         if (state.session != session) return@collect
-        val layout = binding.tabLayout
-        if ((0 until layout.tabCount).map { layout.getTabAt(it)?.text } != state.abis) {
-          layout.removeAllTabs()
-          state.abis.forEach { layout.addTab(layout.newTab().setText(it), false) }
-        }
-        layout.isVisible = state.abis.size > 1
-        val index = state.abis.indexOf(state.selectedAbi)
-        if (index >= 0 && index != layout.selectedTabPosition) layout.getTabAt(index)?.select()
+        val choices = if (state.abis.size > 1) state.abis.map { DetailTabsView.Entry(it, it) } else emptyList()
+        binding.tabLayout.render(choices, state.selectedAbi)
       }
     }
   }

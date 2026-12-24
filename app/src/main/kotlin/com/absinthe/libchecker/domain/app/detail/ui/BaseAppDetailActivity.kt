@@ -11,6 +11,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.core.os.BundleCompat
+import androidx.core.view.ViewGroupCompat
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -22,6 +23,7 @@ import com.absinthe.libchecker.databinding.ActivityAppDetailBinding
 import com.absinthe.libchecker.databinding.LayoutBundleUpButtonBinding
 import com.absinthe.libchecker.domain.app.detail.header.GetHarmonyBundleInfoUseCase
 import com.absinthe.libchecker.domain.app.detail.model.DetailExtraBean
+import com.absinthe.libchecker.domain.app.detail.model.ProcessBarRenderState
 import com.absinthe.libchecker.domain.app.detail.navigation.DetailScrollAnchor
 import com.absinthe.libchecker.domain.app.detail.navigation.DetailTabNavigation
 import com.absinthe.libchecker.domain.app.detail.navigation.EXTRA_PACKAGE_NAME
@@ -117,6 +119,7 @@ abstract class BaseAppDetailActivity : CheckPackageOnResumingActivity<ActivityAp
   private val processBarController by unsafeLazy {
     DetailProcessBarController(
       container = binding.detailToolbarContainer,
+      appearance = appearanceSettings,
       onProcessFilterChanged = { process ->
         listInteractionController.onProcessFilterChanged(process)
       }
@@ -134,6 +137,7 @@ abstract class BaseAppDetailActivity : CheckPackageOnResumingActivity<ActivityAp
       detailsTitleView = binding.detailsTitle,
       collapsedToolbarView = binding.collapsedToolbarTitle,
       blurView = binding.collapsingToolbar,
+      appearance = appearanceSettings,
       onAppInfoClick = ::showAppInfoDialog,
       onPackageSizeClick = { FeaturesDialog.showSplitApksDialog(this, viewModel.loadedPackageSource) }
     )
@@ -141,7 +145,7 @@ abstract class BaseAppDetailActivity : CheckPackageOnResumingActivity<ActivityAp
   internal val appBundleOwner: AppBundleOwner?
     get() = headerBinder.appBundleOwner
 
-  private val headerController by unsafeLazy {
+  private val headerControllerDelegate = unsafeLazy {
     DetailHeaderController(
       activity = this,
       supportActionBar = { supportActionBar },
@@ -155,20 +159,23 @@ abstract class BaseAppDetailActivity : CheckPackageOnResumingActivity<ActivityAp
       getHarmonyBundleInfo = getHarmonyBundleInfo
     )
   }
+  private val headerController by headerControllerDelegate
   private val tabSpecBuilder by unsafeLazy {
     DetailTabSpecBuilder(this)
   }
-  private val tabController: DetailTabController by unsafeLazy {
+  private val tabControllerDelegate = unsafeLazy {
     DetailTabController(
       activity = this,
       viewPager = binding.viewpager,
       tabLayout = binding.tabLayout,
+      appearance = appearanceSettings,
       onTabSelected = { owner, type -> if (owner == viewModel.tabs.session) viewModel.tabs.select(type) },
       onProcessTooltipTextChanged = { tooltipTextRes ->
         toolbarController.updateProcessTooltip(tooltipTextRes)
       }
     )
   }
+  private val tabController by tabControllerDelegate
   private val listInteractionController: DetailListInteractionController by unsafeLazy {
     DetailListInteractionController(
       viewModel = viewModel,
@@ -177,7 +184,7 @@ abstract class BaseAppDetailActivity : CheckPackageOnResumingActivity<ActivityAp
       onProcessActionVisible = { toolbarController.setProcessActionVisible(it) },
       processBarController = processBarController,
       onCurrentItemsCountChanged = { count ->
-        binding.tsComponentCount.setText(count.toString())
+        binding.detailActions.count = count
       }
     )
   }
@@ -190,9 +197,10 @@ abstract class BaseAppDetailActivity : CheckPackageOnResumingActivity<ActivityAp
       staticLibraryTitle = { getText(R.string.ref_category_static) }
     )
   }
-  private val toolbarController by unsafeLazy {
+  private val toolbarControllerDelegate = unsafeLazy {
     DetailToolbarController(
-      toolbarView = binding.rvToolbar,
+      toolbarView = binding.detailActions,
+      appearance = appearanceSettings,
       appBarLayout = binding.headerLayout,
       onSortClick = { listInteractionController.toggleSortMode() },
       onAdvancedMenuClick = {
@@ -210,6 +218,7 @@ abstract class BaseAppDetailActivity : CheckPackageOnResumingActivity<ActivityAp
       onProcessClick = { listInteractionController.toggleProcessMode() }
     )
   }
+  private val toolbarController by toolbarControllerDelegate
   private val menuController by unsafeLazy {
     DetailMenuController(
       context = this,
@@ -320,6 +329,7 @@ abstract class BaseAppDetailActivity : CheckPackageOnResumingActivity<ActivityAp
       finish()
       return
     }
+    ViewGroupCompat.installCompatInsetsDispatch(findViewById(android.R.id.content))
     packageShareController.bind(viewModel.packageOperations, state)
     binding.viewpager.isSaveEnabled = false
     addMenuProvider(menuController, this, Lifecycle.State.CREATED)
@@ -356,6 +366,8 @@ abstract class BaseAppDetailActivity : CheckPackageOnResumingActivity<ActivityAp
           }
 
           is DetailAnalysisState.Loading -> {
+            headerBinder.clear()
+            processBarController.render(ProcessBarRenderState())
             stateObserverController.clearFeatures()
             featureListController.reset()
             toolbarController.reset()
@@ -499,9 +511,9 @@ abstract class BaseAppDetailActivity : CheckPackageOnResumingActivity<ActivityAp
 
   override fun onDestroy() {
     dismissLoadingDialog()
-    tabController.reset()
-    toolbarController.release()
-    headerController.release()
+    if (tabControllerDelegate.isInitialized()) tabController.reset()
+    if (toolbarControllerDelegate.isInitialized()) toolbarController.release()
+    if (headerControllerDelegate.isInitialized()) headerController.release()
     super.onDestroy()
   }
 

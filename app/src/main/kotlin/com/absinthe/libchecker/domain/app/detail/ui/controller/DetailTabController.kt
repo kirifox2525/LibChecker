@@ -1,8 +1,5 @@
 package com.absinthe.libchecker.domain.app.detail.ui.controller
 
-import android.graphics.Outline
-import android.view.View
-import android.view.ViewOutlineProvider
 import androidx.annotation.StringRes
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
@@ -14,25 +11,31 @@ import com.absinthe.libchecker.annotation.STATIC
 import com.absinthe.libchecker.domain.app.detail.ui.DetailTabSpec
 import com.absinthe.libchecker.domain.app.detail.ui.impl.DetailListFragment
 import com.absinthe.libchecker.domain.app.detail.ui.impl.NativeAnalysisFragment
-import com.google.android.material.tabs.TabLayout
-import com.google.android.material.tabs.TabLayoutMediator
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailTabsView
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 
 class DetailTabController(
   private val activity: FragmentActivity,
   private val viewPager: ViewPager2,
-  private val tabLayout: TabLayout,
+  private val tabLayout: DetailTabsView,
+  appearance: AppearanceSettingsRepository,
   private val onTabSelected: (Int, Int) -> Unit,
   private val onProcessTooltipTextChanged: (Int) -> Unit
 ) {
 
   private var state = DetailTabSpec()
-  private var tabLayoutMediator: TabLayoutMediator? = null
   private var pageChangeCallback: ViewPager2.OnPageChangeCallback? = null
-
+  private var session: Int? = null
   private var updatingTabs = false
-  private val tabOutline = object : ViewOutlineProvider() {
-    override fun getOutline(view: View, outline: Outline) {
-      outline.setRoundRect(0, 0, view.width, view.height, view.height / 2f)
+  private var animatedSelection: Int? = null
+
+  init {
+    tabLayout.install(appearance, "detail_tabs") { key ->
+      val owner = session ?: return@install
+      val type = key.toIntOrNull() ?: return@install
+      if (type !in state.types) return@install
+      animatedSelection = type
+      onTabSelected(owner, type)
     }
   }
 
@@ -43,6 +46,7 @@ class DetailTabController(
   ) {
     reset()
     state = tabSpec
+    this.session = session
 
     viewPager.adapter = object : FragmentStateAdapter(activity) {
       override fun getItemCount(): Int {
@@ -69,57 +73,44 @@ class DetailTabController(
     }
     pageChangeCallback = object : ViewPager2.OnPageChangeCallback() {
       override fun onPageSelected(position: Int) {
-        super.onPageSelected(position)
-        onProcessTooltipTextChanged(getProcessTooltipTextRes(position))
-      }
-    }.also { viewPager.registerOnPageChangeCallback(it) }
-
-    tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-      override fun onTabSelected(tab: TabLayout.Tab) {
-        if (updatingTabs || tabLayoutMediator == null) return
-        val type = state.itemAt(tab.position)?.type ?: return
+        if (updatingTabs) return
+        val type = state.itemAt(position)?.type ?: return
         onTabSelected(session, type)
       }
-
-      override fun onTabUnselected(tab: TabLayout.Tab?) {}
-
-      override fun onTabReselected(tab: TabLayout.Tab) = onTabSelected(tab)
-    })
-
-    // TabLayout dispatches in reverse order. Let the mediator start scrolling before selection renders.
-    tabLayoutMediator =
-      TabLayoutMediator(tabLayout, viewPager, true, true) { tab, position ->
-        tab.text = state.itemAt(position)?.title
-        tab.view.outlineProvider = tabOutline
-        tab.view.clipToOutline = true
-      }.also { it.attach() }
+    }.also { viewPager.registerOnPageChangeCallback(it) }
   }
 
   fun render(selectedType: Int?, hasStatic: Boolean, staticTitle: () -> CharSequence) {
-    // The mediator temporarily selects by position while rebuilding tabs after insertion.
+    // Ignore transient positions while inserting the static tab. Selection follows the type.
     updatingTabs = true
     try {
-      if (hasStatic && STATIC !in state.types) {
+      val insertStatic = hasStatic && STATIC !in state.types
+      if (insertStatic) {
         state = state.withStaticLibraryTab(staticTitle())
         viewPager.adapter?.notifyItemInserted(state.types.indexOf(STATIC))
       }
       val position = state.types.indexOf(selectedType)
-      if (position >= 0 && viewPager.currentItem != position) viewPager.setCurrentItem(position, false)
-      if (position >= 0 && tabLayout.selectedTabPosition != position) tabLayout.getTabAt(position)?.select()
+      if (position >= 0) {
+        if (viewPager.currentItem != position) {
+          viewPager.setCurrentItem(position, !insertStatic && animatedSelection == selectedType)
+        }
+        onProcessTooltipTextChanged(getProcessTooltipTextRes(position))
+      }
+      tabLayout.render(state.items.map { DetailTabsView.Entry(it.type.toString(), it.title.toString()) }, selectedType?.toString())
+      animatedSelection = null
     } finally {
       updatingTabs = false
     }
   }
 
   fun reset() {
-    tabLayoutMediator?.detach()
-    tabLayoutMediator = null
     pageChangeCallback?.let { viewPager.unregisterOnPageChangeCallback(it) }
     pageChangeCallback = null
+    session = null
+    animatedSelection = null
     viewPager.adapter = null
-    tabLayout.clearOnTabSelectedListeners()
-    tabLayout.removeAllTabs()
     state = DetailTabSpec()
+    tabLayout.render(emptyList(), null)
   }
 
   @StringRes

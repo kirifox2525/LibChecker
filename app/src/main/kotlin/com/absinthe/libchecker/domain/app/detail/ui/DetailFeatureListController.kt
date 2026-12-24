@@ -3,6 +3,7 @@ package com.absinthe.libchecker.domain.app.detail.ui
 import android.animation.ValueAnimator
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import androidx.core.animation.doOnEnd
 import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -12,6 +13,7 @@ import com.absinthe.libchecker.domain.app.detail.model.DetailFeatureItem
 import com.absinthe.libchecker.domain.app.detail.model.DetailFeatureListState
 import com.absinthe.libchecker.domain.app.detail.model.FeatureItem
 import com.absinthe.libchecker.domain.app.detail.ui.adapter.FeatureAdapter
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailMaxWidth
 import com.absinthe.libchecker.ui.adapter.addSpacingDecoration
 import com.absinthe.libchecker.utils.extensions.dp
 import com.absinthe.libchecker.view.app.ToolbarConnectionLoadingView
@@ -135,12 +137,19 @@ class DetailFeatureListController(
       return
     }
 
-    featureListView = RecyclerView(headerContentLayout.context).also {
-      it.layoutParams = ViewGroup.MarginLayoutParams(
+    featureListView = object : RecyclerView(headerContentLayout.context) {
+      override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val maximum = (DetailMaxWidth.value * resources.displayMetrics.density).toInt()
+        val width = MeasureSpec.getSize(widthSpec).coerceAtMost(maximum)
+        super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightSpec)
+      }
+    }.also {
+      it.layoutParams = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT
       ).also { lp ->
         lp.topMargin = 4.dp
+        lp.gravity = android.view.Gravity.CENTER_HORIZONTAL
       }
       it.addSpacingDecoration(4.dp, RecyclerView.HORIZONTAL)
       it.layoutManager = LinearLayoutManager(headerContentLayout.context, LinearLayoutManager.HORIZONTAL, false)

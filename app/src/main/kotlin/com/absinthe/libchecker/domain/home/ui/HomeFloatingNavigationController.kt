@@ -1,12 +1,9 @@
 package com.absinthe.libchecker.domain.home.ui
 
 import android.animation.ValueAnimator
-import android.graphics.Outline
-import android.graphics.Path
 import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewOutlineProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,21 +16,16 @@ import androidx.core.view.updatePadding
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import com.absinthe.libchecker.R
 import com.absinthe.libchecker.databinding.ActivityMainBinding
-import com.absinthe.libchecker.utils.OsUtils
-import com.absinthe.libchecker.utils.extensions.getColorByAttr
 import com.absinthe.libchecker.view.app.BlurCoordinatorLayout
-import com.absinthe.libchecker.view.app.FLOATING_NAV_CORNER_SMOOTHING
 import com.absinthe.libchecker.view.app.FloatingBottomNavigationView
 import com.absinthe.libchecker.view.app.FloatingNavigationBar
 import com.absinthe.libchecker.view.app.FloatingNavigationRailView
-import com.absinthe.libchecker.view.drawable.G2PillDrawable
-import com.absinthe.libchecker.view.drawable.setConvexPathOrFallback
-import com.absinthe.libchecker.view.drawable.setG2Shape
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.motion.MotionUtils
 import com.google.android.material.navigation.NavigationBarView
 import com.google.android.material.navigationrail.NavigationRailView
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.blur.Backdrop
 
 internal class HomeFloatingNavigationController(
   private val binding: ActivityMainBinding,
@@ -44,8 +36,18 @@ internal class HomeFloatingNavigationController(
 ) {
   private val blurContainer get() = backdrop()
   private val resources get() = binding.root.resources
-  private var navPillDrawable: G2PillDrawable? = null
   private var originalNavBackground: Drawable? = null
+  var stockBackdrop by mutableStateOf<Backdrop?>(null)
+    private set
+  var useRefraction by mutableStateOf(false)
+    private set
+
+  fun updateBackdrop() {
+    val navView = binding.navView as NavigationBarView
+    stockBackdrop = blurContainer?.floatingNavigationBackdrop.takeIf { isNavigationBackgroundManagedByBlur(navView) }
+    useRefraction = blurContainer?.navigationGlassRequested == true
+    reconcileNavigationBackground(navView)
+  }
   private var floatingNavBarAnimator: ValueAnimator? = null
   private var floatingNavProgress: Float = 0f
   var floatingNavEnabled = initiallyFloating
@@ -72,22 +74,8 @@ internal class HomeFloatingNavigationController(
     floatingNavBarAnimator?.cancel()
   }
 
-  fun prepareBlurChange(enabled: Boolean, container: BlurCoordinatorLayout) {
-    if (enabled) {
-      container.setFloatingNavProgress(floatingNavProgress)
-    } else {
-      (binding.navView as? NavigationBarView)?.let { navView ->
-        navView.background = if (floatingNavProgress > 0f) navPillDrawable else originalNavBackground
-      }
-    }
-  }
-
-  fun restoreAfterBlur() {
-    (binding.navView as? NavigationBarView)?.let { navView ->
-      reconcileNavigationBackground(navView)
-      val density = resources.displayMetrics.density
-      navView.elevation = (3f - 2f * floatingNavProgress) * density
-    }
+  fun prepareBlurChange(container: BlurCoordinatorLayout) {
+    container.setFloatingNavProgress(floatingNavProgress)
   }
 
   fun setFloatingNavBarEnabled(enabled: Boolean) {
@@ -98,10 +86,6 @@ internal class HomeFloatingNavigationController(
     if (floatingNavProgress == targetProgress && floatingNavBarAnimator == null) return
 
     floatingNavBarAnimator?.cancel()
-    if (enabled && !isNavigationBackgroundManagedByBlur(navView) && navView.background !== navPillDrawable) {
-      navPillDrawable?.setAlpha(255)
-      navView.background = navPillDrawable
-    }
     val startProgress = floatingNavProgress
     val duration = MotionUtils.resolveThemeDuration(
       binding.root.context,
@@ -142,14 +126,8 @@ internal class HomeFloatingNavigationController(
   private fun isNavigationBackgroundManagedByBlur(navView: NavigationBarView): Boolean = navView is BottomNavigationView && blurContainer?.navigationBlurEnabled == true
 
   private fun reconcileNavigationBackground(navView: NavigationBarView) {
-    if (pad && useFloatingItems) {
-      navView.background = null
-      return
-    }
-    if (isNavigationBackgroundManagedByBlur(navView)) return
-    val background = if (floatingNavProgress > 0f || floatingNavEnabled) navPillDrawable else originalNavBackground
-    background?.alpha = 255
-    navView.background = background
+    val background = originalNavBackground.takeIf { navView is BottomNavigationView && !useFloatingItems && stockBackdrop == null }
+    if (navView.background !== background) navView.background = background
   }
 
   fun initFloatingNavBar(navView: NavigationBarView) {
@@ -159,36 +137,9 @@ internal class HomeFloatingNavigationController(
     }
     originalLabelVisibilityMode = navView.labelVisibilityMode
     originalNavBackground = navView.background
-    navPillDrawable = G2PillDrawable(
-      fillColor = binding.root.context.getColorByAttr(com.google.android.material.R.attr.colorSurfaceContainer),
-      cornerSmoothing = if (navView is BottomNavigationView) FLOATING_NAV_CORNER_SMOOTHING else null
-    )
-    val attachedOutlineProvider = navView.outlineProvider
-    navView.outlineProvider = object : ViewOutlineProvider() {
-      private val path = Path()
-
-      @Suppress("DEPRECATION")
-      override fun getOutline(view: View, outline: Outline) {
-        if (view is BottomNavigationView && floatingNavProgress > 0f) {
-          val radius = view.height / 2f * floatingNavProgress
-          path.setG2Shape(0f, 0f, view.width.toFloat(), view.height.toFloat(), radius, cornerSmoothing = FLOATING_NAV_CORNER_SMOOTHING)
-          setConvexPathOrFallback(
-            setConvexPath = { outline.setConvexPath(path) },
-            setFallback = { outline.setRoundRect(0, 0, view.width, view.height, radius) }
-          )
-          outline.alpha = 1f
-        } else {
-          attachedOutlineProvider?.getOutline(view, outline)
-        }
-      }
-    }
-    if (floatingNavEnabled) {
-      navView.background = navPillDrawable
-    }
-    (navView as? FloatingNavigationBar)?.let {
-      it.setSelectedIndex(binding.viewpager.currentItem, animate = false)
-      it.isFloating = floatingNavEnabled
-    }
+    navView.elevation = 0f
+    navView.bringToFront()
+    (navView as? FloatingNavigationBar)?.isFloating = floatingNavEnabled
     val targetProgress = if (floatingNavEnabled) 1f else 0f
     if (navView is FloatingBottomNavigationView) {
       (navView.parent as View).addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
@@ -213,6 +164,7 @@ internal class HomeFloatingNavigationController(
   private fun applyFloatingNavProgress(view: NavigationBarView, progress: Float) {
     floatingNavProgress = progress
     useFloatingItems = progress > 0.5f
+    reconcileNavigationBackground(view)
     if (pad && view is FloatingNavigationRailView) {
       view.sidebar = useFloatingItems
       view.visibility = if (compactPad) View.INVISIBLE else View.VISIBLE
@@ -233,8 +185,6 @@ internal class HomeFloatingNavigationController(
 
     val maxHorizontalMargin = resources.getDimensionPixelSize(R.dimen.floating_nav_bar_margin_horizontal)
     val density = resources.displayMetrics.density
-    val normalElevation = 3f * density
-    val floatingElevation = 1f * density
     val lp = view.layoutParams as? ViewGroup.MarginLayoutParams
 
     if (view is BottomNavigationView) {
@@ -298,22 +248,6 @@ internal class HomeFloatingNavigationController(
     }
     view.requestLayout()
 
-    val outlineAttrColor = binding.root.context.getColorByAttr(com.google.android.material.R.attr.colorOutline)
-    val strokeColorInt = (outlineAttrColor and 0x00FFFFFF) or
-      (((0x40 * progress).roundToInt()) shl 24)
-
-    navPillDrawable?.setStroke(density * progress, strokeColorInt)
-    navPillDrawable?.setCornerProgress(progress)
-    view.invalidateOutline()
-    if (OsUtils.atLeastP()) {
-      val shadowColor = (0x66 * progress).roundToInt() shl 24
-      view.outlineAmbientShadowColor = shadowColor
-      view.outlineSpotShadowColor = shadowColor
-    }
-
-    if (!isNavigationBackgroundManagedByBlur(view)) {
-      view.elevation = normalElevation + (floatingElevation - normalElevation) * progress
-    }
     blurContainer?.setFloatingNavProgress(progress)
     refreshIme()
   }

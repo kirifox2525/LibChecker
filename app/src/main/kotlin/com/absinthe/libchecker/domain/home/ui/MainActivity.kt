@@ -9,14 +9,20 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import androidx.appcompat.widget.Toolbar
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewGroupCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnAttach
+import androidx.core.view.doOnDetach
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -58,6 +64,7 @@ import com.absinthe.libchecker.utils.extensions.doOnMainThreadIdle
 import com.absinthe.libchecker.utils.extensions.isKeyboardShowing
 import com.absinthe.libchecker.view.app.FloatingBottomNavigationView
 import com.absinthe.libchecker.view.app.FloatingNavigationBar
+import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.navigation.NavigationBarView
 import kotlinx.coroutines.delay
@@ -113,6 +120,7 @@ class MainActivity :
     imeController?.observe(owner, frame, end)
   }
 
+  private var previewDestination by mutableStateOf<HomeDestination?>(null)
   private var statisticsIcon by mutableStateOf(R.drawable.ic_reference_list)
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -245,11 +253,11 @@ class MainActivity :
     (binding.navView as NavigationBarView).menu.findItem(R.id.navigation_classify).setIcon(statisticsIcon)
   }
 
-  private fun selectPage(page: HomeDestination, animate: Boolean) {
+  private fun selectPage(page: HomeDestination) {
     homeViewModel.select(page)
     val navigation = binding.navView as NavigationBarView
     navigation.menu.findItem(page.navigationItemId).isChecked = true
-    (navigation as FloatingNavigationBar).setSelectedIndex(page.pageIndex, animate)
+    previewDestination = null
   }
 
   private fun tapPage(page: HomeDestination) {
@@ -264,12 +272,11 @@ class MainActivity :
     updateStatisticsIcon(referenceSettings.treemapEnabled)
     setSupportActionBar(binding.toolbar)
     binding.toolbar.isBackInvokedCallbackEnabled = false
-    setupToolbarTitle()
 
     binding.apply {
       (container as ViewGroup).bringChildToFront(binding.appbar)
       pages = HomePagerController(this@MainActivity, viewpager, appearance, ::selectPage) { page ->
-        (navView as FloatingNavigationBar).setSelectedIndex(page.pageIndex, animate = true)
+        previewDestination = page
       }
 
       navView.apply {
@@ -292,7 +299,9 @@ class MainActivity :
       if (appearance.navigation.compactPad) return@installHomeNavigation
       val state by homeViewModel.navigation.collectAsStateWithLifecycle()
       HomeNavigation(
-        state = state,
+        destination = previewDestination ?: state.destination,
+        backdrop = appearance.navigation.stockBackdrop,
+        refract = appearance.navigation.useRefraction,
         rail = navView !is BottomNavigationView,
         floating = appearance.navigation.useFloatingItems,
         mini = (navView as? FloatingBottomNavigationView)?.mini == true,
@@ -313,6 +322,7 @@ class MainActivity :
       handler = { binding.toolbar.collapseActionView() }
     )
     appearance.bind(navView)
+    setupToolbarTitle()
     lifecycleScope.launch {
       repeatOnLifecycle(Lifecycle.State.STARTED) {
         appearanceSettings.appearanceValues.collectLatest { settings ->
@@ -341,16 +351,15 @@ class MainActivity :
     supportActionBar?.title = null
     binding.toolbar.title = null
     val title = LCAppUtils.buildAppTitle(this).toString().trimEnd()
+    val compactTitle = binding.navView is BottomNavigationView
     val view = ComposeView(this).apply {
       setLibCheckerContent(appearanceSettings) {
         val navigation by homeViewModel.navigation.collectAsStateWithLifecycle()
         val loading by appSync.toolbarLoading.collectAsStateWithLifecycle(initialValue = false)
         val subpage = navigation.subpage
         if (appearance.navigation.compactPad && subpage == null) {
-          PadNavigation(
-            navigation,
-            statisticsIcon,
-            expanded = false,
+          PadTopNavigation(
+            previewDestination ?: navigation.destination,
             toggleSidebar = { appearance.navigation.showSidebar(true) },
             onSelect = ::tapPage,
             onRecent = { page ->
@@ -363,17 +372,37 @@ class MainActivity :
         } else {
           HomeToolbarTitle(
             HomeToolbarTitleState(subpage?.let { getString(it.title) } ?: title, subpage == null && loading),
-            showBuildLabel = subpage == null
+            showBuildLabel = subpage == null,
+            modifier = if (compactTitle) Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp) else Modifier,
+            large = compactTitle && subpage == null
           )
         }
       }
     }
-    binding.toolbar.addView(
-      view,
-      Toolbar.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
-        gravity = if (appearance.navigation.pad) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
+    if (compactTitle) {
+      binding.appbar.addView(
+        view,
+        AppBarLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+      )
+      val toolbar = binding.toolbar
+      view.doOnAttach {
+        val observer = toolbar.viewTreeObserver
+        val searchLayout = ViewTreeObserver.OnGlobalLayoutListener {
+          view.isVisible = !toolbar.hasExpandedActionView()
+        }
+        observer.addOnGlobalLayoutListener(searchLayout)
+        view.doOnDetach {
+          if (observer.isAlive) observer.removeOnGlobalLayoutListener(searchLayout)
+        }
       }
-    )
+    } else {
+      binding.toolbar.addView(
+        view,
+        Toolbar.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+          gravity = if (appearance.navigation.pad) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
+        }
+      )
+    }
   }
 
   private fun renderNavigation(state: HomeNavigationState) {

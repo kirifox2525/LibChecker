@@ -1,10 +1,8 @@
 package com.absinthe.libchecker.domain.app.detail.ui.adapter
 
-import android.graphics.Color
-import android.graphics.drawable.TransitionDrawable
-import android.view.ContextThemeWrapper
 import android.view.ViewGroup
-import androidx.core.graphics.drawable.toDrawable
+import androidx.compose.runtime.CompositionContext
+import com.absinthe.libchecker.R
 import com.absinthe.libchecker.annotation.LibType
 import com.absinthe.libchecker.annotation.METADATA
 import com.absinthe.libchecker.annotation.NATIVE
@@ -14,6 +12,7 @@ import com.absinthe.libchecker.constant.options.AdvancedOptions
 import com.absinthe.libchecker.domain.app.detail.model.LibStringAction
 import com.absinthe.libchecker.domain.app.detail.model.LibStringComponentItemDisplay
 import com.absinthe.libchecker.domain.app.detail.model.LibStringItemChip
+import com.absinthe.libchecker.domain.app.detail.model.LibStringItemDisplay
 import com.absinthe.libchecker.domain.app.detail.model.LibStringMetadataItemDisplay
 import com.absinthe.libchecker.domain.app.detail.model.LibStringNativeItemDisplay
 import com.absinthe.libchecker.domain.app.detail.model.LibStringPermissionItemDisplay
@@ -21,27 +20,21 @@ import com.absinthe.libchecker.domain.app.detail.model.LibStringRenderState
 import com.absinthe.libchecker.domain.app.detail.model.LibStringStaticItemDisplay
 import com.absinthe.libchecker.domain.app.detail.model.isOptionEnabled
 import com.absinthe.libchecker.domain.app.detail.resource.AppResourcePreview
-import com.absinthe.libchecker.domain.app.detail.ui.view.ComponentLibItemView
-import com.absinthe.libchecker.domain.app.detail.ui.view.MetadataLibItemView
-import com.absinthe.libchecker.domain.app.detail.ui.view.NativeLibItemView
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailRowView
 import com.absinthe.libchecker.domain.app.detail.ui.view.RuleChipIconCache
-import com.absinthe.libchecker.domain.app.detail.ui.view.StaticLibItemView
 import com.absinthe.libchecker.ui.adapter.HighlightAdapter
 import com.absinthe.libchecker.utils.UiUtils
-import com.absinthe.libchecker.utils.extensions.getColorByAttr
-import com.absinthe.libchecker.utils.extensions.getResourceIdByAttr
 import com.chad.library.adapter.base.viewholder.BaseViewHolder
-
-private const val HIGHLIGHT_TRANSITION_DURATION = 250
 
 class LibStringAdapter(
   @LibType private val type: Int,
+  private val rowParent: () -> CompositionContext?,
+  private val opensDetail: Boolean,
   // Broad component filters and reorders cost more to diff than to rebind the visible rows.
   internal val componentPage: Boolean = false,
   private val onAction: ((LibStringAction) -> Unit)? = null
 ) : HighlightAdapter<LibStringItemChip>(if (componentPage) null else LibStringDiffUtil()) {
 
-  private val titleContext by lazy { ContextThemeWrapper(context, com.absinthe.libchecker.R.style.TextView_SansSerifMedium) }
   private var renderState = LibStringRenderState()
   private val fallbackProcessColors = mutableMapOf<String, Int>()
   private val metadataPreviews = mutableMapOf<MetadataPreviewKey, AppResourcePreview>()
@@ -70,45 +63,53 @@ class LibStringAdapter(
   }
 
   override fun onCreateDefViewHolder(parent: ViewGroup, viewType: Int): BaseViewHolder {
-    val itemView = when (type) {
-      NATIVE -> NativeLibItemView(context)
-      METADATA -> MetadataLibItemView(context)
-      STATIC -> StaticLibItemView(context)
-      else -> ComponentLibItemView(context, titleContext)
-    }
-    itemView.setBackgroundResource(context.getResourceIdByAttr(android.R.attr.selectableItemBackground))
-    return createBaseViewHolder(itemView)
+    val row = DetailRowView(parent.context, opensDetail)
+    row.setParentCompositionContext(rowParent())
+    return createBaseViewHolder(row)
   }
 
   override fun convert(holder: BaseViewHolder, item: LibStringItemChip) {
-    when (type) {
-      NATIVE -> (holder.itemView as NativeLibItemView).bind(
-        display = LibStringNativeItemDisplay.create(item, renderState.itemDisplayOptions),
-        highlightText = highlightText,
-        colorfulRuleIcon = renderState.colorfulRuleIcon
-      )
-
-      PERMISSION -> (holder.itemView as ComponentLibItemView).bind(
-        display = LibStringPermissionItemDisplay.create(
-          item = item,
-          itemDisplayOptions = renderState.itemDisplayOptions,
-          notGrantedLabel = context.getString(com.absinthe.libchecker.R.string.permission_not_granted)
-        ),
-        highlightText = highlightText
-      )
-
-      METADATA -> bindMetadata(holder.itemView as MetadataLibItemView, item)
-
-      STATIC -> (holder.itemView as StaticLibItemView).bind(
-        display = LibStringStaticItemDisplay.create(item, renderState.itemDisplayOptions),
-        highlightText = highlightText,
-        colorfulRuleIcon = renderState.colorfulRuleIcon
-      )
-
-      else -> bindComponent(holder.itemView as ComponentLibItemView, item)
+    val display = display(item)
+    val preview = if (display is LibStringMetadataItemDisplay && display.resource != null && onAction != null) {
+      { onAction.invoke(LibStringAction.MetadataResourceClicked(item, display)) }
+    } else {
+      null
     }
+    val row = holder.itemView as DetailRowView
+    row.setParentCompositionContext(rowParent())
+    row.bind(
+      DetailRowView.Render(
+        display,
+        highlightText,
+        renderState.colorfulRuleIcon,
+        holder.absoluteAdapterPosition == renderState.highlightPosition && renderState.highlightPosition != LibStringRenderState.NO_HIGHLIGHT_POSITION,
+        preview
+      )
+    )
+  }
 
-    bindHighlightBackground(holder)
+  private fun display(item: LibStringItemChip): LibStringItemDisplay {
+    val options = renderState.itemDisplayOptions
+    return when (type) {
+      NATIVE -> LibStringNativeItemDisplay.create(item, options)
+
+      PERMISSION -> LibStringPermissionItemDisplay.create(item, options, context.getString(R.string.permission_not_granted))
+
+      METADATA -> LibStringMetadataItemDisplay.create(
+        item,
+        options,
+        context.getString(R.string.apk_preview_item_not_available),
+        metadataPreviews[item.metadataPreviewKey()] ?: AppResourcePreview.Original
+      )
+
+      STATIC -> LibStringStaticItemDisplay.create(item, options)
+
+      else -> {
+        val processName = item.item.process.takeIf { renderState.processMode && !it.isNullOrEmpty() }
+        val color = processName?.let { renderState.processColors[it] ?: fallbackProcessColors.getOrPut(it, UiUtils::getRandomColor) }
+        LibStringComponentItemDisplay.create(item, type, options, renderState.processMode, color)
+      }
+    }
   }
 
   fun setMetadataPreview(
@@ -124,75 +125,6 @@ class LibStringAdapter(
     data.indexOfFirst { it.metadataPreviewKey() == key }
       .takeIf { it >= 0 }
       ?.let(::notifyItemChanged)
-  }
-
-  private fun bindComponent(
-    itemView: ComponentLibItemView,
-    item: LibStringItemChip
-  ) {
-    val processName = item.item.process.takeIf { renderState.processMode && !it.isNullOrEmpty() }
-    val processIndicatorColor = processName?.let {
-      renderState.processColors[it] ?: fallbackProcessColors.getOrPut(it, UiUtils::getRandomColor)
-    }
-    itemView.bind(
-      display = LibStringComponentItemDisplay.create(
-        item = item,
-        type = type,
-        itemDisplayOptions = renderState.itemDisplayOptions,
-        processMode = renderState.processMode,
-        processIndicatorColor = processIndicatorColor
-      ),
-      highlightText = highlightText,
-      colorfulRuleIcon = renderState.colorfulRuleIcon
-    )
-  }
-
-  private fun bindMetadata(
-    itemView: MetadataLibItemView,
-    item: LibStringItemChip
-  ) {
-    val display = LibStringMetadataItemDisplay.create(
-      item = item,
-      itemDisplayOptions = renderState.itemDisplayOptions,
-      apkPreviewUnavailableLabel = context.getString(
-        com.absinthe.libchecker.R.string.apk_preview_item_not_available
-      ),
-      preview = metadataPreviews[item.metadataPreviewKey()] ?: AppResourcePreview.Original
-    )
-    itemView.bind(
-      display = display,
-      highlightText = highlightText,
-      onResourceClick = onAction?.let { callback ->
-        { clickedDisplay -> callback(LibStringAction.MetadataResourceClicked(item, clickedDisplay)) }
-      }
-    )
-  }
-
-  private fun bindHighlightBackground(holder: BaseViewHolder) {
-    if (
-      renderState.highlightPosition == LibStringRenderState.NO_HIGHLIGHT_POSITION ||
-      holder.absoluteAdapterPosition != renderState.highlightPosition
-    ) {
-      if (holder.itemView.background is TransitionDrawable) {
-        (holder.itemView.background as TransitionDrawable).reverseTransition(
-          HIGHLIGHT_TRANSITION_DURATION
-        )
-        holder.itemView.setBackgroundResource(
-          context.getResourceIdByAttr(android.R.attr.selectableItemBackground)
-        )
-      }
-      return
-    }
-
-    val drawable = TransitionDrawable(
-      listOf(
-        Color.TRANSPARENT.toDrawable(),
-        context.getColorByAttr(com.google.android.material.R.attr.colorSecondaryContainer)
-          .toDrawable()
-      ).toTypedArray()
-    )
-    holder.itemView.background = drawable
-    drawable.startTransition(HIGHLIGHT_TRANSITION_DURATION)
   }
 
   private fun LibStringItemChip.metadataPreviewKey(): MetadataPreviewKey {

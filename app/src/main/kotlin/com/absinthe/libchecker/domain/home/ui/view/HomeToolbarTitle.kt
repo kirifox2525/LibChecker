@@ -20,14 +20,21 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun HomeToolbarTitle(state: HomeToolbarTitleState, showBuildLabel: Boolean) {
+internal fun HomeToolbarTitle(
+  state: HomeToolbarTitleState,
+  showBuildLabel: Boolean,
+  modifier: Modifier = Modifier,
+  large: Boolean = false
+) {
   Row(
+    modifier = modifier,
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(6.dp)
   ) {
     Text(
       text = state.title.toString(),
-      style = MiuixTheme.textStyles.title3,
+      color = MiuixTheme.colorScheme.onSurface,
+      style = if (large) MiuixTheme.textStyles.title1 else MiuixTheme.textStyles.title3,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.weight(1f, fill = false).testTag("home_title").semantics { heading() }

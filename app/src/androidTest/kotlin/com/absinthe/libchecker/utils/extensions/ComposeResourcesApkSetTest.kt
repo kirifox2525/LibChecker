@@ -7,11 +7,12 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.view.ViewGroup
-import android.widget.TextView
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
-import androidx.core.view.descendants
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.filters.SdkSuppress
@@ -88,9 +89,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,6 +97,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.koin.core.context.GlobalContext
 import pxb.android.Res_value
@@ -106,6 +106,8 @@ import pxb.android.axml.NodeVisitor
 
 @SdkSuppress(minSdkVersion = 31)
 class ComposeResourcesApkSetTest {
+  @get:Rule val compose = createEmptyComposeRule()
+
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
   private val directory = File("/data/local/tmp/lc-cmp-${UUID.randomUUID()}")
   private val packageName = "com.example.cmp"
@@ -504,7 +506,7 @@ class ComposeResourcesApkSetTest {
   }
 
   @Test
-  fun openingApksShowsSplitLibraryAndMatchedRule() = runBlocking {
+  fun openingApksShowsSplitLibraryAndMatchedRule() {
     val expectedLabel = InstrumentationRegistry.getArguments().getString("expectedFlutterLabel", "Flutter")
     val context = instrumentation.targetContext
     val file = File.createTempFile("split-analysis-", ".apks", context.cacheDir)
@@ -515,23 +517,16 @@ class ComposeResourcesApkSetTest {
       val intent = Intent(Intent.ACTION_VIEW, uri, context, ApkDetailActivity::class.java)
         .setDataAndType(uri, "application/vnd.android.package-archive")
       ActivityScenario.launch<ApkDetailActivity>(intent).use { scenario ->
-        var observed = ""
-        val loaded = withTimeoutOrNull(20_000) {
-          var matched = false
-          while (!matched) {
-            scenario.onActivity { activity ->
-              val model = ViewModelProvider(activity)[DetailViewModel::class.java]
-              val content = activity.findViewById<ViewGroup>(android.R.id.content)
-              val labels = content.descendants.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
-              observed = "${model.packageInfoStateFlow.value?.packageName} ${model.tabs.state.value} $labels"
-              matched = model.isPackageInfoAvailable() && model.packageName() == packageName &&
-                labels.any { "libflutter.so" in it } && labels.any { expectedLabel in it }
-            }
-            if (!matched) delay(50)
-          }
-          true
+        val library = compose.onNodeWithText("libflutter.so", substring = true, useUnmergedTree = true)
+        val rule = compose.onNodeWithText(expectedLabel, substring = true, useUnmergedTree = true)
+        compose.waitUntil(20_000) { library.isDisplayed() && rule.isDisplayed() }
+        scenario.onActivity { activity ->
+          val model = ViewModelProvider(activity)[DetailViewModel::class.java]
+          assertTrue(model.isPackageInfoAvailable())
+          assertEquals(packageName, model.packageName())
         }
-        assertTrue(observed, loaded == true)
+        library.assertIsDisplayed()
+        rule.assertIsDisplayed()
       }
     } finally {
       file.delete()

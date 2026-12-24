@@ -29,8 +29,8 @@ class FeatureLabelView(context: Context) : AppCompatImageButton(context) {
   private val innerIconSize = 24.dp
 
   init {
-    layoutParams = ViewGroup.MarginLayoutParams(36.dp, 36.dp)
-    setPadding(6.dp, 6.dp, 6.dp, 6.dp)
+    layoutParams = ViewGroup.MarginLayoutParams(48.dp, 48.dp)
+    setPadding(12.dp, 12.dp, 12.dp, 12.dp)
     setBackgroundResource(R.drawable.ripple_feature_label_36dp)
     scaleType = ScaleType.FIT_XY
     clipToOutline = false

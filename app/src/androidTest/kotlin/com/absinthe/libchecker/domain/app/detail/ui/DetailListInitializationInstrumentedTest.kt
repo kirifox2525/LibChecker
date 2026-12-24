@@ -17,7 +17,7 @@ import com.absinthe.libchecker.domain.app.detail.presentation.DetailViewModel
 import com.absinthe.libchecker.domain.app.detail.ui.adapter.LibStringAdapter
 import com.absinthe.libchecker.domain.app.detail.ui.impl.DetailListFragment
 import com.absinthe.libchecker.domain.app.detail.ui.impl.NativeAnalysisFragment
-import com.absinthe.libchecker.view.app.EmptyListView
+import com.absinthe.libchecker.domain.app.detail.ui.view.DetailPageFeedbackView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -59,7 +59,7 @@ class DetailListInitializationInstrumentedTest {
           val adapter = fragment.getRecyclerView().adapter as LibStringAdapter
           assertFalse(adapter.animationEnable)
           assertTrue(adapter.isStateViewEnable)
-          assertEquals(activity.getString(message), (adapter.stateView as EmptyListView).text.text.toString())
+          assertEquals(activity.getString(message), (adapter.stateView as DetailPageFeedbackView).let { it.context.getString(it.messageRes) })
           activity.supportFragmentManager.beginTransaction().remove(fragment).commitNow()
         }
       }

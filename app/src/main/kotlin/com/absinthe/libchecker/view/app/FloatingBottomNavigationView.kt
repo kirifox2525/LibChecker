@@ -6,6 +6,7 @@ import android.view.MotionEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.absinthe.libchecker.utils.OsUtils
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import kotlin.math.roundToInt
 
@@ -24,43 +25,41 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
       requestLayout()
     }
 
-  private val thumbController = FloatingNavigationThumbController(
-    host = this,
-    vertical = false
-  )
+  // Only the pre-Android 13 fallback needs the original gesture plumbing.
+  private val fallbackDrag = if (OsUtils.atLeastT()) null else NavigationDragController(this, vertical = false)
+  override var isFloating = false
+  override var currentFloatingProgress = 0f
+    private set
 
-  override var isFloating: Boolean
-    get() = thumbController.isFloating
-    set(value) {
-      thumbController.isFloating = value
+  override fun setFloatingProgress(progress: Float) {
+    if (progress != currentFloatingProgress) {
+      currentFloatingProgress = progress
+      requestLayout()
     }
+  }
 
-  override val currentFloatingProgress: Float
-    get() = thumbController.currentFloatingProgress
-
-  override fun setFloatingProgress(progress: Float) = thumbController.setFloatingProgress(progress)
-
-  override fun setBlurProgress(progress: Float) = thumbController.setBlurProgress(progress)
-
-  override fun suppressDragUntilRelease() = thumbController.suppressDragUntilRelease()
-
-  override fun setSelectedIndex(index: Int, animate: Boolean) = thumbController.setSelectedIndex(index, animate)
+  override fun suppressDragUntilRelease() {
+    fallbackDrag?.suppress()
+  }
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-    thumbController.onDispatchTouchEvent(event)
+    fallbackDrag?.onDown(event)
     return super.dispatchTouchEvent(event)
   }
 
+  override fun onInterceptTouchEvent(event: MotionEvent): Boolean = (isFloating && fallbackDrag?.intercept(event) == true) || super.onInterceptTouchEvent(event)
+
+  override fun onTouchEvent(event: MotionEvent): Boolean = (isFloating && fallbackDrag?.touch(event) == true) || super.onTouchEvent(event)
+
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     if (currentFloatingProgress == 1f) {
-      val height = ((64 - 16 * miniProgress) * resources.displayMetrics.density).roundToInt() + paddingTop + paddingBottom
+      val height = ((64 - 8 * miniProgress) * resources.displayMetrics.density).roundToInt() + paddingTop + paddingBottom
       super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(resolveSize(height, heightMeasureSpec), MeasureSpec.EXACTLY))
-      thumbController.onMeasure()
       return
     }
     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     if (currentFloatingProgress > 0f) {
-      val floatingHeight = (64 - 16 * miniProgress) * resources.displayMetrics.density + paddingTop + paddingBottom
+      val floatingHeight = (64 - 8 * miniProgress) * resources.displayMetrics.density + paddingTop + paddingBottom
       val height = (measuredHeight + (floatingHeight - measuredHeight) * currentFloatingProgress).roundToInt()
       val resolvedHeightSpec = MeasureSpec.makeMeasureSpec(
         resolveSize(height, heightMeasureSpec),
@@ -68,20 +67,5 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
       )
       super.onMeasure(widthMeasureSpec, resolvedHeightSpec)
     }
-    thumbController.onMeasure()
-  }
-
-  override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-    super.onLayout(changed, left, top, right, bottom)
-    thumbController.onLayout()
-  }
-
-  override fun onInterceptTouchEvent(event: MotionEvent): Boolean = thumbController.onInterceptTouchEvent(event) ?: super.onInterceptTouchEvent(event)
-
-  override fun onTouchEvent(event: MotionEvent): Boolean = thumbController.onTouchEvent(event) ?: super.onTouchEvent(event)
-
-  override fun onDetachedFromWindow() {
-    thumbController.onDetachedFromWindow()
-    super.onDetachedFromWindow()
   }
 }

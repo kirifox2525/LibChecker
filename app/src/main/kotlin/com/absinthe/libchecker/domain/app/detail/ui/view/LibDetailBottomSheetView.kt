@@ -20,6 +20,15 @@ import android.widget.FrameLayout
 import android.widget.TableLayout
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp as composeDp
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
@@ -31,15 +40,20 @@ import coil3.request.placeholder
 import com.absinthe.libchecker.R
 import com.absinthe.libchecker.api.ApiManager
 import com.absinthe.libchecker.domain.app.detail.insight.LibraryInsightUiState
+import com.absinthe.libchecker.domain.app.detail.model.DetailInfoItemDisplay
 import com.absinthe.libchecker.domain.app.detail.model.LibraryDetailBottomSheetState
 import com.absinthe.libchecker.domain.app.detail.model.LibraryDetailContentDisplay
 import com.absinthe.libchecker.domain.app.detail.model.LibraryDetailHeaderDisplay
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.absinthe.libchecker.ui.adapter.BindOnlyAdapter
 import com.absinthe.libchecker.ui.adapter.addSpacingDecoration
 import com.absinthe.libchecker.ui.app.BottomSheetRecyclerView
+import com.absinthe.libchecker.ui.theme.LcSize
+import com.absinthe.libchecker.ui.theme.setLibCheckerContent
 import com.absinthe.libchecker.utils.extensions.dp
 import com.absinthe.libchecker.utils.extensions.getColorByAttr
 import com.absinthe.libchecker.utils.extensions.getResourceIdByAttr
+import com.absinthe.libchecker.utils.extensions.openUrlInBrowser
 import com.absinthe.libchecker.view.AViewGroup
 import com.absinthe.libchecker.view.app.BottomSheetScaffoldView
 import com.absinthe.libchecker.view.app.RuleLoadingView
@@ -47,11 +61,15 @@ import com.absinthe.libraries.utils.manager.SystemBarManager
 import com.absinthe.libraries.utils.view.HeightAnimatableViewFlipper
 import com.google.android.material.tabs.TabLayout
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 class LibDetailBottomSheetView(
   context: Context,
   private val onLocaleSelected: (String) -> Unit = {},
-  onInsightExpansionAnimationStateChange: (Boolean) -> Unit = {}
+  onInsightExpansionAnimationStateChange: (Boolean) -> Unit = {},
+  private val detailAppearance: AppearanceSettingsRepository? = null
 ) : BottomSheetScaffoldView(context) {
 
   private val icon = AppCompatImageView(context).apply {
@@ -108,10 +126,29 @@ class LibDetailBottomSheetView(
     }
   }
 
-  private val notFoundView = NotFoundView(context).apply {
+  private val notFoundView = (
+    detailAppearance?.let { appearance ->
+      ComposeView(context).apply {
+        setLibCheckerContent(appearance) {
+          Column(
+            Modifier.fillMaxWidth().padding(LcSize.pageInset),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.composeDp)
+          ) {
+            Text(stringResource(R.string.not_found), color = MiuixTheme.colorScheme.onSurfaceSecondary)
+            TextButton(
+              text = stringResource(R.string.create_an_issue),
+              minHeight = LcSize.minTouch,
+              onClick = { context.openUrlInBrowser(ApiManager.GITHUB_NEW_ISSUE_URL) }
+            )
+          }
+        }
+      }
+    } ?: NotFoundView(context)
+    ).apply {
     layoutParams = FrameLayout.LayoutParams(
       FrameLayout.LayoutParams.MATCH_PARENT,
-      FrameLayout.LayoutParams.MATCH_PARENT
+      if (detailAppearance == null) FrameLayout.LayoutParams.MATCH_PARENT else FrameLayout.LayoutParams.WRAP_CONTENT
     ).also {
       it.gravity = Gravity.CENTER
     }
@@ -140,9 +177,27 @@ class LibDetailBottomSheetView(
     })
   }
 
-  private val contentAdapter = BindOnlyAdapter(::DetailInfoItemView, DetailInfoItemView::bind).apply {
-    addHeaderView(tabLayout)
+  private val miuixTabs = detailAppearance?.let { appearance ->
+    DetailTabsView(context).apply {
+      install(appearance, "detail_rule_languages") { tag ->
+        val locales = content?.locales ?: return@install
+        val position = locales.indexOfFirst { it.localeTag == tag }
+        if (position >= 0) {
+          render(entries, tag)
+          bindLocale(position, notifySelection = true)
+        }
+      }
+    }
   }
+  private val contentAdapter = BindOnlyAdapter<DetailInfoItemDisplay, View>(
+    { context -> detailAppearance?.let { DetailFactView(context, it) } ?: DetailInfoItemView(context) },
+    { display ->
+      when (this) {
+        is DetailFactView -> bind(display.toFact(context))
+        is DetailInfoItemView -> bind(display)
+      }
+    }
+  ).apply { addHeaderView(miuixTabs ?: tabLayout) }
 
   private val contentView = BottomSheetRecyclerView(context).apply {
     configureVerticalList()
@@ -381,16 +436,20 @@ class LibDetailBottomSheetView(
 
   private fun showContent(content: LibraryDetailContentDisplay) {
     this.content = content
-    suppressLocaleSelected = true
-    tabLayout.removeAllTabs()
-    content.locales.forEach { locale ->
-      tabLayout.addTab(tabLayout.newTab().setText(locale.localeName), false)
-    }
     val selectedPosition = content.locales.indexOfFirst {
       it.localeTag == content.selectedLocaleTag
     }
-    tabLayout.selectTab(tabLayout.getTabAt(selectedPosition))
-    suppressLocaleSelected = false
+    if (miuixTabs != null) {
+      miuixTabs.render(content.locales.map { DetailTabsView.Entry(it.localeTag, it.localeName) }, content.selectedLocaleTag)
+    } else {
+      suppressLocaleSelected = true
+      tabLayout.removeAllTabs()
+      content.locales.forEach { locale ->
+        tabLayout.addTab(tabLayout.newTab().setText(locale.localeName), false)
+      }
+      tabLayout.selectTab(tabLayout.getTabAt(selectedPosition))
+      suppressLocaleSelected = false
+    }
     bindLocale(selectedPosition, notifySelection = false)
 
     loading.stop()

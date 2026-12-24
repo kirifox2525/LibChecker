@@ -11,38 +11,20 @@ class FloatingNavigationRailView @JvmOverloads constructor(
   attrs: AttributeSet? = null
 ) : NavigationRailView(context, attrs),
   FloatingNavigationBar {
-  private val thumbController = FloatingNavigationThumbController(
-    host = this,
-    vertical = true
-  )
-
+  private val drag = NavigationDragController(this, vertical = true)
   internal var sidebar = false
-    set(value) {
-      if (field == value) return
-      field = value
-      if (value) thumbController.isFloating = false
-      if (value) thumbController.setFloatingProgress(0f)
-    }
+  override var isFloating = false
+  override var currentFloatingProgress = 0f
+    private set
 
-  override var isFloating: Boolean
-    get() = thumbController.isFloating
-    set(value) {
-      thumbController.isFloating = value
-    }
+  override fun setFloatingProgress(progress: Float) {
+    currentFloatingProgress = progress
+  }
 
-  override val currentFloatingProgress: Float
-    get() = thumbController.currentFloatingProgress
-
-  override fun setFloatingProgress(progress: Float) = thumbController.setFloatingProgress(progress)
-
-  override fun setBlurProgress(progress: Float) = thumbController.setBlurProgress(progress)
-
-  override fun suppressDragUntilRelease() = thumbController.suppressDragUntilRelease()
-
-  override fun setSelectedIndex(index: Int, animate: Boolean) = thumbController.setSelectedIndex(index, animate)
+  override fun suppressDragUntilRelease() = drag.suppress()
 
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-    thumbController.onDispatchTouchEvent(event)
+    drag.onDown(event)
     return super.dispatchTouchEvent(event)
   }
 
@@ -51,8 +33,6 @@ class FloatingNavigationRailView @JvmOverloads constructor(
     if (sidebar) {
       val content = getChildAt(childCount - 1) as? ComposeView ?: return
       content.measure(MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY))
-    } else {
-      thumbController.onMeasure()
     }
   }
 
@@ -60,17 +40,10 @@ class FloatingNavigationRailView @JvmOverloads constructor(
     super.onLayout(changed, left, top, right, bottom)
     if (sidebar) {
       (getChildAt(childCount - 1) as? ComposeView)?.layout(0, 0, width, height)
-    } else {
-      thumbController.onLayout()
     }
   }
 
-  override fun onInterceptTouchEvent(event: MotionEvent): Boolean = thumbController.onInterceptTouchEvent(event) ?: super.onInterceptTouchEvent(event)
+  override fun onInterceptTouchEvent(event: MotionEvent): Boolean = (isFloating && !sidebar && drag.intercept(event)) || super.onInterceptTouchEvent(event)
 
-  override fun onTouchEvent(event: MotionEvent): Boolean = thumbController.onTouchEvent(event) ?: super.onTouchEvent(event)
-
-  override fun onDetachedFromWindow() {
-    thumbController.onDetachedFromWindow()
-    super.onDetachedFromWindow()
-  }
+  override fun onTouchEvent(event: MotionEvent): Boolean = (isFloating && !sidebar && drag.touch(event)) || super.onTouchEvent(event)
 }
