@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.core.view.children
 import androidx.core.view.doOnPreDraw
 import androidx.recyclerview.widget.RecyclerView
+import com.absinthe.libchecker.R
 import com.absinthe.libchecker.domain.app.list.TRACE_APP_LIST_APPLY_UPDATE_MAIN
 import com.absinthe.libchecker.domain.app.list.presentation.AppListLight
 import com.absinthe.libchecker.domain.app.list.presentation.AppListUiState
@@ -14,7 +15,8 @@ import com.absinthe.libchecker.ui.adapter.AppAdapter
 import com.absinthe.libchecker.ui.animator.ParticleRemoveItemAnimator
 import com.absinthe.libchecker.ui.animator.positionAtTop
 import com.absinthe.libchecker.utils.extensions.getColorByAttr
-import com.absinthe.libchecker.utils.extensions.setSpaceFooterView
+import com.absinthe.libchecker.utils.extensions.setBottomPaddingSpace
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -138,7 +140,7 @@ internal class AppListRecyclerRenderer(
           } else {
             onRowsDisplayed(next)
           }
-          adapter.setSpaceFooterView()
+          list.updateAppListBottomSpace()
           val replacementPending = previous != null && next.revision > handledRevision && plan.replacementPositions.isNotEmpty() && lightsEnabled() && list.isShown
           val primary = light?.takeIf { visibility == visibilityVersion && it.shouldPlay(returning) }
           if (!replacementPending) handled(next.revision)
@@ -249,4 +251,9 @@ internal class AppListRecyclerRenderer(
     lightJob?.cancel()
     clearLight()
   }
+}
+
+// The last row must clear the overlaid bar even when it is revealed after scrolling to the end.
+internal fun RecyclerView.updateAppListBottomSpace() {
+  setBottomPaddingSpace(hasEmptyState = rootView.findViewById<android.view.View>(R.id.nav_view) is BottomNavigationView)
 }

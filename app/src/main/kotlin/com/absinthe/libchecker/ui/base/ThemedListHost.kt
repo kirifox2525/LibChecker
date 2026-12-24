@@ -15,10 +15,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** One lifecycle-bound theme and overlay above the existing scroll host. The pooled
  * ComposeViews inherit this context instead of registering a settings listener per row. */
-internal class SettingsComposeHost(
+internal class ThemedListHost(
   private val content: View,
   appearance: AppearanceSettingsRepository,
-  dialogs: @Composable () -> Unit
+  private val maxWidthDp: Int? = null,
+  dialogs: @Composable () -> Unit = {}
 ) : FrameLayout(content.context) {
   var rowContext: CompositionContext? = null
     private set
@@ -29,7 +30,7 @@ internal class SettingsComposeHost(
     addView(overlay)
     overlay.setLibCheckerContent(appearance) {
       val parent = rememberCompositionContext()
-      val surface = MiuixTheme.colorScheme.surface
+      val surface = if (maxWidthDp == null) MiuixTheme.colorScheme.background else MiuixTheme.colorScheme.surface
       SideEffect {
         rowContext = parent
         setBackgroundColor(surface.toArgb())
@@ -40,8 +41,10 @@ internal class SettingsComposeHost(
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     // Limit the distance between labels and controls on tablets, not the dialog overlay.
-    val maxWidth = (840 * resources.displayMetrics.density).toInt()
-    content.layoutParams.width = if (MeasureSpec.getSize(widthMeasureSpec) > maxWidth) maxWidth else LayoutParams.MATCH_PARENT
+    maxWidthDp?.let {
+      val maxWidth = (it * resources.displayMetrics.density).toInt()
+      content.layoutParams.width = if (MeasureSpec.getSize(widthMeasureSpec) > maxWidth) maxWidth else LayoutParams.MATCH_PARENT
+    }
     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
   }
 }

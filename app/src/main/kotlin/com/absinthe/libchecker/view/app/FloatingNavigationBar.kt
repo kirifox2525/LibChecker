@@ -11,6 +11,7 @@ import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import androidx.core.animation.doOnEnd
+import androidx.core.graphics.ColorUtils
 import com.absinthe.libchecker.utils.extensions.getColorByAttr
 import com.absinthe.libchecker.view.drawable.G2PillDrawable
 import com.absinthe.libchecker.view.drawable.calculateFloatingNavSliderBounds
@@ -74,7 +75,11 @@ internal class FloatingNavigationThumbController(
   init {
     host.clipChildren = false
     host.clipToPadding = false
-    val thumbColor = host.context.getColorByAttr(MaterialR.attr.colorSecondaryContainer)
+    val thumbColor = ColorUtils.blendARGB(
+      host.context.getColorByAttr(MaterialR.attr.colorSurfaceContainer),
+      host.context.getColorByAttr(MaterialR.attr.colorOnSurface),
+      0.11f
+    )
     thumbDrawable = G2PillDrawable(fillColor = thumbColor, cornerSmoothing = if (vertical) null else FLOATING_NAV_CORNER_SMOOTHING)
     thumbView.background = thumbDrawable
     thumbView.visibility = View.GONE

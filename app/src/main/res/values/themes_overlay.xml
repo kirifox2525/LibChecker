@@ -1,17 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-  <style name="HomeMiuixOverlay" parent="">
-    <item name="android:colorBackground">#FFFFFF</item>
-    <item name="android:windowBackground">#FFFFFF</item>
-    <item name="android:colorBackgroundFloating">#FFFFFF</item>
-    <item name="colorSurface">#FFFFFF</item>
-    <item name="colorSurfaceContainer">#FFFFFF</item>
-    <item name="colorSecondaryContainer">#F0F0F0</item>
-    <item name="colorPrimary">#3482FF</item>
+  <style name="MiuixPalette" parent="">
+    <item name="android:colorBackground">@color/miuix_background</item>
+    <item name="android:windowBackground">@color/miuix_window_background</item>
+    <item name="android:colorBackgroundFloating">@color/miuix_background_floating</item>
+    <item name="colorSurface">@color/miuix_surface</item>
+    <item name="colorSurfaceContainer">@color/miuix_surface_container</item>
+    <item name="colorSecondaryContainer">@color/miuix_secondary_container</item>
+    <item name="colorPrimary">@color/miuix_primary</item>
+    <item name="colorOnSurface">@color/miuix_on_surface</item>
+    <item name="colorOnBackground">@color/miuix_on_background</item>
+    <item name="colorOnSurfaceVariant">@color/miuix_on_surface_variant</item>
+    <item name="colorSurfaceVariant">@color/miuix_surface_variant</item>
+    <item name="colorSurfaceContainerLowest">@color/miuix_surface_container_lowest</item>
+    <item name="colorSurfaceContainerLow">@color/miuix_surface_container_low</item>
+    <item name="colorSurfaceContainerHigh">@color/miuix_surface_container_high</item>
+    <item name="colorSurfaceContainerHighest">@color/miuix_surface_container_highest</item>
+    <item name="colorPrimaryContainer">@color/miuix_primary_container</item>
+    <item name="colorOnPrimaryContainer">@color/miuix_on_primary_container</item>
+    <item name="colorSecondary">@color/miuix_secondary</item>
+    <item name="colorOnSecondaryContainer">@color/miuix_on_secondary_container</item>
+    <item name="colorTertiary">@color/miuix_tertiary</item>
+    <item name="colorTertiaryContainer">@color/miuix_tertiary_container</item>
+    <item name="colorOnTertiaryContainer">@color/miuix_on_tertiary_container</item>
+    <item name="colorOutline">@color/miuix_outline</item>
+    <item name="colorOutlineVariant">@color/miuix_outline_variant</item>
+    <item name="colorError">@color/miuix_error</item>
+    <item name="elevationOverlayEnabled">false</item>
+  </style>
+
+  <!-- Match the Miuix control, grouped-card and modal radii in the remaining View screens. -->
+  <style name="MiuixControlShape" parent="">
+    <item name="cornerFamily">rounded</item>
+    <item name="cornerSize">16dp</item>
+  </style>
+
+  <style name="MiuixGroupShape" parent="MiuixControlShape">
+    <item name="cornerSize">22dp</item>
+  </style>
+
+  <style name="MiuixModalShape" parent="MiuixControlShape">
+    <item name="cornerSize">28dp</item>
   </style>
 
   <style name="ThemeOverlay">
+    <item name="shapeAppearanceCornerMedium">@style/MiuixControlShape</item>
+    <item name="shapeAppearanceCornerLarge">@style/MiuixGroupShape</item>
+    <item name="shapeAppearanceCornerExtraLarge">@style/MiuixModalShape</item>
     <item name="settingsPreferenceCardColor">?attr/colorSurfaceContainerHigh</item>
   </style>
 

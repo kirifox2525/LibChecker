@@ -3,6 +3,9 @@ package com.absinthe.libchecker.view.app
 import android.content.Context
 import android.util.AttributeSet
 import android.view.MotionEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import kotlin.math.roundToInt
 
@@ -11,10 +14,13 @@ class FloatingBottomNavigationView @JvmOverloads constructor(
   attrs: AttributeSet? = null
 ) : BottomNavigationView(context, attrs),
   FloatingNavigationBar {
+  internal var mini by mutableStateOf(false)
+    private set
   var miniProgress: Float = 0f
     set(value) {
       if (field == value) return
       field = value
+      mini = value > 0.5f
       requestLayout()
     }
 

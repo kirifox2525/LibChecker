@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="miuix_background">#121212</color>
+  <color name="miuix_window_background">#121212</color>
+  <color name="miuix_background_floating">#242424</color>
+  <color name="miuix_surface">#121212</color>
+  <color name="miuix_surface_container">#242424</color>
+  <color name="miuix_secondary_container">#292929</color>
+  <color name="miuix_primary">#277AF7</color>
+  <color name="miuix_on_surface">#F2FFFFFF</color>
+  <color name="miuix_on_background">#E6FFFFFF</color>
+  <color name="miuix_on_surface_variant">#B3FFFFFF</color>
+  <color name="miuix_surface_variant">#292929</color>
+  <color name="miuix_surface_container_lowest">#121212</color>
+  <color name="miuix_surface_container_low">#1C1C1C</color>
+  <color name="miuix_surface_container_high">#292929</color>
+  <color name="miuix_surface_container_highest">#2D2D2D</color>
+  <color name="miuix_primary_container">#2B3B54</color>
+  <color name="miuix_on_primary_container">#B5D1FF</color>
+  <color name="miuix_secondary">#92BCFF</color>
+  <color name="miuix_on_secondary_container">#F2FFFFFF</color>
+  <color name="miuix_tertiary">#75D4BD</color>
+  <color name="miuix_tertiary_container">#174B42</color>
+  <color name="miuix_on_tertiary_container">#A8F4DE</color>
+  <color name="miuix_outline">#808080</color>
+  <color name="miuix_outline_variant">#393939</color>
+  <color name="miuix_error">#FF7163</color>
+</resources>

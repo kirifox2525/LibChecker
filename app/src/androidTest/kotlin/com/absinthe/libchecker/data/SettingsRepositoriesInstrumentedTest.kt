@@ -43,7 +43,8 @@ class SettingsRepositoriesInstrumentedTest {
       val defaults = repository.appearance
       assertEquals(Constants.DARK_MODE_FOLLOW_SYSTEM, defaults.darkMode)
       assertEquals(null, defaults.localeTag)
-      assertFalse(defaults.isAmoledTheme || defaults.isBlurDesign || defaults.isFloatingNavBar)
+      assertFalse(defaults.isAmoledTheme || defaults.isBlurDesign)
+      assertTrue(defaults.isFloatingNavBar)
       assertTrue(defaults.colorfulRuleIcon)
       assertFalse(defaults.useMaterialColors)
       assertEquals(NavigationEffect.OFF, defaults.effectiveNavigationEffect)
@@ -85,6 +86,7 @@ class SettingsRepositoriesInstrumentedTest {
         assertEquals(NavigationEffect.GLASS, reopened.appearance.effectiveNavigationEffect)
         reopened.isFloatingNavBar = false
         assertEquals(NavigationEffect.BLUR, repository.appearance.effectiveNavigationEffect)
+        assertFalse(GlobalAppearanceSettingsRepository(preferences).appearance.isFloatingNavBar)
         reopened.isFloatingNavBar = true
         assertEquals(NavigationEffect.GLASS, repository.appearance.effectiveNavigationEffect)
         reopened.navigationEffect = NavigationEffect.OFF

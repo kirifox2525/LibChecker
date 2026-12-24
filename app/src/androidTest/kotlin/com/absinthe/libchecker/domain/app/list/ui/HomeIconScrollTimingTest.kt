@@ -24,7 +24,6 @@ import com.absinthe.libchecker.R
 import com.absinthe.libchecker.domain.home.ui.MainActivity
 import com.absinthe.libchecker.ui.adapter.AppAdapter
 import com.absinthe.libchecker.utils.OsUtils
-import com.absinthe.libchecker.view.app.AppItemView
 import java.util.Collections
 import kotlin.math.ceil
 import org.junit.AssumptionViolatedException
@@ -234,11 +233,11 @@ class HomeIconScrollTimingTest {
       frame++
       if (!list.getLocalVisibleRect(clip)) return
       for (index in 0 until list.childCount) {
-        val row = list.getChildAt(index) as? AppItemView ?: continue
+        val row = list.getChildAt(index) as? AppListRowView ?: continue
         val position = list.getChildAdapterPosition(row)
         val pkg = adapter.data.getOrNull(position)?.packageName ?: continue
         // Shadows, dividers and the row's text may enter earlier than the icon.
-        val icon = row.container.icon
+        val icon = row.icon ?: continue
         icon.getDrawingRect(iconRect)
         list.offsetDescendantRectToMyCoords(icon, iconRect)
         if (!Rect.intersects(iconRect, clip) || !keys.containsKey(pkg)) continue

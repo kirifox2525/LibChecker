@@ -29,7 +29,7 @@ import com.absinthe.libchecker.constant.Constants
 import com.absinthe.libchecker.domain.settings.presentation.SettingsViewModel
 import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.absinthe.libchecker.ui.base.IAppBarContainer
-import com.absinthe.libchecker.ui.base.SettingsComposeHost
+import com.absinthe.libchecker.ui.base.ThemedListHost
 import com.absinthe.libchecker.ui.base.bindSettingsListAppBar
 import com.absinthe.libchecker.ui.preference.buildPreferenceItemRenderState
 import com.absinthe.libchecker.ui.preference.findPreferencePosition
@@ -91,7 +91,7 @@ abstract class BaseSettingsFragment : PreferenceFragmentCompat() {
   // host for app-bar anchors, blur and restoration, with a single theme for all pooled rows.
   override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
     val list = super.onCreateView(inflater, container, savedInstanceState)
-    return SettingsComposeHost(list, appearance) { Dialogs() }
+    return ThemedListHost(list, appearance, maxWidthDp = 840) { Dialogs() }
   }
 
   @Composable
@@ -151,7 +151,7 @@ abstract class BaseSettingsFragment : PreferenceFragmentCompat() {
         val item = requireNotNull(getItem(position))
         val row = holder.itemView as ComposeView
         row.background = null
-        row.setParentCompositionContext((requireView() as SettingsComposeHost).rowContext)
+        row.setParentCompositionContext((requireView() as ThemedListHost).rowContext)
         val state = buildPreferenceItemRenderState(
           position,
           showChevron = { it.key in NAVIGATION_PREFERENCE_KEYS },

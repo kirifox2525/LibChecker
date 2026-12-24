@@ -2,17 +2,28 @@ package com.absinthe.libchecker.domain.app.list.ui
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.absinthe.libchecker.R
 import com.absinthe.libchecker.constant.Constants
 import com.absinthe.libchecker.constant.options.AdvancedOptions
@@ -27,20 +38,20 @@ import com.absinthe.libchecker.domain.app.search.HandleAppListSearchCommandUseCa
 import com.absinthe.libchecker.domain.app.sync.AppListSyncCoordinator
 import com.absinthe.libchecker.domain.home.recent.RecentVisit
 import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
-import com.absinthe.libchecker.ui.adapter.AppAdapter
 import com.absinthe.libchecker.ui.base.BaseActivity
 import com.absinthe.libchecker.ui.base.BaseListControllerFragment
-import com.absinthe.libchecker.ui.base.ListScreenChrome
+import com.absinthe.libchecker.ui.base.ThemedListHost
+import com.absinthe.libchecker.ui.components.EmptyState
+import com.absinthe.libchecker.ui.components.ErrorState
+import com.absinthe.libchecker.ui.components.LoadingState
 import com.absinthe.libchecker.ui.home.AppListHost
 import com.absinthe.libchecker.ui.home.RecentVisitItem
 import com.absinthe.libchecker.ui.home.installRecentVisitDrag
 import com.absinthe.libchecker.ui.navigation.launchDetailPage
+import com.absinthe.libchecker.ui.theme.setLibCheckerContent
 import com.absinthe.libchecker.utils.Telemetry
 import com.absinthe.libchecker.utils.extensions.launchDocument
-import com.absinthe.libchecker.utils.extensions.setSpaceFooterView
 import com.absinthe.libchecker.utils.showToast
-import com.absinthe.libchecker.view.app.AppItemView
-import com.absinthe.libchecker.view.app.EmptyListView
 import com.absinthe.libraries.utils.utils.AntiShakeUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -75,7 +86,9 @@ class AppListFragment : BaseListControllerFragment<FragmentAppListBinding>() {
   private val getAppLightColor: GetAppLightColorUseCase by inject()
   private val buildUpdatePlan: BuildAppListUpdatePlanUseCase by inject()
   private val executeAppIconPrefetch: ExecuteAppIconPrefetchUseCase by inject()
-  private val appAdapter = AppAdapter().apply { setHasStableIds(true) }
+  private val appAdapter = AppListRowAdapter { (requireView() as ThemedListHost).rowContext }.apply { setHasStableIds(true) }
+  private var showLoading by mutableStateOf(true)
+  private var showPermission by mutableStateOf(false)
   private var renderer: AppListRecyclerRenderer? = null
   private val advancedMenuTag = AdvancedMenuBSDFragment::class.java.name
   private val appearanceSettings: AppearanceSettingsRepository by inject()
@@ -84,6 +97,11 @@ class AppListFragment : BaseListControllerFragment<FragmentAppListBinding>() {
 
   private lateinit var dumpAppsInfoResultLauncher: ActivityResultLauncher<String>
   private lateinit var queryAllPackagesPermissionLauncher: ActivityResultLauncher<String>
+
+  override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+    val content = super.onCreateView(inflater, container, savedInstanceState)
+    return ThemedListHost(content, appearanceSettings)
+  }
 
   override fun init() {
     val context = (context as? BaseActivity<*>) ?: return
@@ -97,7 +115,8 @@ class AppListFragment : BaseListControllerFragment<FragmentAppListBinding>() {
         activity?.launchDetailPage(appSync.currentAppItem(it.getItem(position)))
       }
       it.stateView =
-        EmptyListView(context).apply {
+        ComposeView(context).apply {
+          setLibCheckerContent(appearanceSettings) { EmptyState(Modifier.testTag("app_list_empty")) }
           layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
@@ -134,19 +153,21 @@ class AppListFragment : BaseListControllerFragment<FragmentAppListBinding>() {
         installRecentVisitDrag(this) { row, position, touch ->
           val rowItem = appAdapter.data.getOrNull(position) ?: return@installRecentVisitDrag false
           val item = appSync.currentAppItem(rowItem)
-          val icon = (row as? AppItemView)?.container?.icon?.drawable ?: return@installRecentVisitDrag false
+          val icon = (row as? AppListRowView)?.icon?.drawable ?: return@installRecentVisitDrag false
           (activity as? AppListHost)?.pinListItem(row, touch, RecentVisitItem(RecentVisit(item.packageName), item.label, icon, item)) == true
         }
         wireListScreenChrome(this)
         layoutManager = createListScreenLayoutManager(resources.configuration)
         setHasFixedSize(true)
+        // Keep rows covered by the keyboard bound for its return animation, without reloading icons.
+        setItemViewCacheSize(6)
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-          val firstRow = getChildAt(0) as? AppItemView ?: return@addOnLayoutChangeListener
+          val firstRow = getChildAt(0) as? AppListRowView ?: return@addOnLayoutChangeListener
           val rowType = getChildViewHolder(firstRow).itemViewType
           recycledViewPool.setMaxRecycledViews(rowType, childCount.coerceIn(5, 16))
         }
         addRecyclerListener { holder ->
-          (holder.itemView as? AppItemView)?.container?.resetIconToPlaceholder()
+          (holder.itemView as? AppListRowView)?.icon?.resetIconToPlaceholder()
         }
         viewLifecycleOwner.lifecycleScope.launch {
           viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -164,24 +185,31 @@ class AppListFragment : BaseListControllerFragment<FragmentAppListBinding>() {
         setInAnimation(activity, R.anim.anim_fade_in)
         setOutAnimation(activity, R.anim.anim_fade_out)
         setOnDisplayedChildChangedListener {
-          appAdapter.setSpaceFooterView()
+          binding.list.updateAppListBottomSpace()
         }
       }
-      rejectView.setOnClickListener {
-        runCatching {
-          if (::queryAllPackagesPermissionLauncher.isInitialized && vfContainer.displayedChild == VF_REJECT) {
-            queryAllPackagesPermissionLauncher.launch(Constants.GET_INSTALLED_APPS)
-          }
-        }.getOrElse { e ->
-          if (e !is Exception) throw e
-          Timber.e(e)
-        }
+      showLoading = vfContainer.displayedChild == VF_LOADING
+      showPermission = vfContainer.displayedChild == VF_REJECT
+      loadingView.setLibCheckerContent(appearanceSettings) {
+        if (showLoading) LoadingState()
+      }
+      rejectView.setLibCheckerContent(appearanceSettings) {
+        if (showPermission) ErrorState(stringResource(R.string.get_app_list_denied_tip), onRetry = ::requestPackageAccess)
       }
       initView.setProgress(0, false)
       initView.loadingView.setAppIconHighlightProvider { getRandomAppIcon() }
     }
 
     initObserver()
+  }
+
+  private fun requestPackageAccess() {
+    if (!::queryAllPackagesPermissionLauncher.isInitialized || binding.vfContainer.displayedChild != VF_REJECT) return
+    try {
+      queryAllPackagesPermissionLauncher.launch(Constants.GET_INSTALLED_APPS)
+    } catch (e: Exception) {
+      Timber.e(e)
+    }
   }
 
   override fun onAttach(context: Context) {
@@ -201,7 +229,7 @@ class AppListFragment : BaseListControllerFragment<FragmentAppListBinding>() {
 
   override fun onResume() {
     super.onResume()
-    appAdapter.setSpaceFooterView()
+    binding.list.updateAppListBottomSpace()
     if (appSync.initializing) {
       flip(VF_INIT)
       removeMenuProviderPreservingSearch()
@@ -224,7 +252,15 @@ class AppListFragment : BaseListControllerFragment<FragmentAppListBinding>() {
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) renderer?.hideLight()
-    binding.list.layoutManager = createListScreenLayoutManager(newConfig)
+    val list = binding.list
+    val anchor = renderer?.firstVisiblePosition() ?: 0
+    val offset = list.layoutManager?.findViewByPosition(anchor)?.let { it.top - list.paddingTop } ?: 0
+    val manager = createListScreenLayoutManager(newConfig)
+    list.layoutManager = manager
+    when (manager) {
+      is LinearLayoutManager -> manager.scrollToPositionWithOffset(anchor, offset)
+      is StaggeredGridLayoutManager -> manager.scrollToPositionWithOffset(anchor, offset)
+    }
   }
 
   override fun onListQueryChanged(query: String) {
@@ -382,9 +418,8 @@ class AppListFragment : BaseListControllerFragment<FragmentAppListBinding>() {
   private fun flip(page: Int) = viewLifecycleOwnerLiveData.value?.lifecycleScope?.launch(Dispatchers.Main) {
     allowRefreshing = page == VF_LIST
     appListViewModel.permissionCheckPending = page == VF_REJECT
-    if (page == VF_LOADING && binding.loadingViewStub.parent != null) {
-      binding.loadingViewStub.inflate()
-    }
+    showLoading = page == VF_LOADING
+    showPermission = page == VF_REJECT
     if (binding.vfContainer.displayedChild != page) {
       Timber.d("flip to $page")
       binding.vfContainer.displayedChild = page

@@ -3,6 +3,7 @@ package com.absinthe.libchecker.view.app
 import android.content.Context
 import android.util.AttributeSet
 import android.view.MotionEvent
+import androidx.compose.ui.platform.ComposeView
 import com.google.android.material.navigationrail.NavigationRailView
 
 class FloatingNavigationRailView @JvmOverloads constructor(
@@ -14,6 +15,14 @@ class FloatingNavigationRailView @JvmOverloads constructor(
     host = this,
     vertical = true
   )
+
+  internal var sidebar = false
+    set(value) {
+      if (field == value) return
+      field = value
+      if (value) thumbController.isFloating = false
+      if (value) thumbController.setFloatingProgress(0f)
+    }
 
   override var isFloating: Boolean
     get() = thumbController.isFloating
@@ -39,12 +48,21 @@ class FloatingNavigationRailView @JvmOverloads constructor(
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    thumbController.onMeasure()
+    if (sidebar) {
+      val content = getChildAt(childCount - 1) as? ComposeView ?: return
+      content.measure(MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY))
+    } else {
+      thumbController.onMeasure()
+    }
   }
 
   override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
     super.onLayout(changed, left, top, right, bottom)
-    thumbController.onLayout()
+    if (sidebar) {
+      (getChildAt(childCount - 1) as? ComposeView)?.layout(0, 0, width, height)
+    } else {
+      thumbController.onLayout()
+    }
   }
 
   override fun onInterceptTouchEvent(event: MotionEvent): Boolean = thumbController.onInterceptTouchEvent(event) ?: super.onInterceptTouchEvent(event)

@@ -465,4 +465,6 @@
   <string name="legacy_snapshot_detail">旧式快照详情页面</string>
   <string name="legacy_snapshot_detail_summary">使用经典卡片布局显示快照详情</string>
   <string name="app_function_details">AppFunctions 是 Android 平台 API，并提供配套的 Jetpack 库，用于简化 Android 的 MCP 集成。</string>
+  <string name="expand_home_sidebar">展开侧栏</string>
+  <string name="collapse_home_sidebar">收起侧栏</string>
 </resources>

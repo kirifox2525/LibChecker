@@ -15,7 +15,7 @@ import com.absinthe.libchecker.utils.extensions.setSmoothRoundCorner
 import com.absinthe.libchecker.view.app.AppItemView
 import com.chad.library.adapter.base.viewholder.BaseViewHolder
 
-class AppAdapter(
+open class AppAdapter(
   private val cardMode: CardMode = CardMode.NORMAL
 ) : HighlightAdapter<LCItem>(AppListDiffUtil()) {
 
@@ -46,19 +46,16 @@ class AppAdapter(
   }
 
   override fun convert(holder: BaseViewHolder, item: LCItem) {
-    val root = holder.itemView as AppItemView
-    val viewState = getItemViewState(item)
-    root.setItemDisplay(createItemDisplay(item, viewState), highlightText)
+    bindDisplay(holder, createItemDisplay(item, getItemViewState(item)), identityOnly = false)
   }
 
   override fun convert(holder: BaseViewHolder, item: LCItem, payloads: List<Any>) {
-    if (payloads.any { it === HIGHLIGHT_TEXT_PAYLOAD }) {
-      val root = holder.itemView as AppItemView
-      val viewState = getItemViewState(item)
-      root.setItemIdentityDisplay(createItemDisplay(item, viewState), highlightText)
-    } else {
-      convert(holder, item)
-    }
+    bindDisplay(holder, createItemDisplay(item, getItemViewState(item)), identityOnly = payloads.any { it === HIGHLIGHT_TEXT_PAYLOAD })
+  }
+
+  protected open fun bindDisplay(holder: BaseViewHolder, display: AppListItemDisplay, identityOnly: Boolean) {
+    val root = holder.itemView as AppItemView
+    if (identityOnly) root.setItemIdentityDisplay(display, highlightText) else root.setItemDisplay(display, highlightText)
   }
 
   override fun getItemId(position: Int): Long {
@@ -103,7 +100,7 @@ class AppAdapter(
       }
   }
 
-  private fun getItemViewStyle(context: Context): AppItemView.Style {
+  protected fun getItemViewStyle(context: Context): AppItemView.Style {
     return itemViewStyle ?: AppItemView.Style.create(context).also {
       itemViewStyle = it
     }

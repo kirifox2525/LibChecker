@@ -119,6 +119,11 @@ abstract class BaseActivity<VB : ViewBinding> :
   }
 
   open fun onApplyUserThemeResource(theme: Resources.Theme, isDecorView: Boolean) {
+    // All entry points, including direct APK/detail launches, share the same View bridge.
+    // Apply AMOLED last; Material is an opt-in palette, not a different widget style.
+    if (!appearanceSettings.useMaterialColors || !OsUtils.atLeastS()) {
+      theme.applyStyle(R.style.MiuixPalette, true)
+    }
     theme.applyStyle(
       resolveUserThemeOverlay(appearanceSettings.isAmoledTheme, resources.configuration.uiMode),
       true

@@ -2,7 +2,6 @@ package com.absinthe.libchecker.domain.home.ui
 
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.Resources
 import android.graphics.PointF
 import android.net.Uri
 import android.os.Bundle
@@ -16,7 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewGroupCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
@@ -55,6 +56,7 @@ import com.absinthe.libchecker.utils.Telemetry
 import com.absinthe.libchecker.utils.extensions.addBackStateHandler
 import com.absinthe.libchecker.utils.extensions.doOnMainThreadIdle
 import com.absinthe.libchecker.utils.extensions.isKeyboardShowing
+import com.absinthe.libchecker.view.app.FloatingBottomNavigationView
 import com.absinthe.libchecker.view.app.FloatingNavigationBar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.navigation.NavigationBarView
@@ -89,12 +91,6 @@ class MainActivity :
 
   override fun inflateBinding(inflater: LayoutInflater) = ActivityMainBinding.inflate(inflater)
 
-  override fun onApplyUserThemeResource(theme: Resources.Theme, isDecorView: Boolean) {
-    // Keep the View-based bar backgrounds and selection thumb in the Compose palette.
-    if (!appearanceSettings.useMaterialColors) theme.applyStyle(R.style.HomeMiuixOverlay, true)
-    super.onApplyUserThemeResource(theme, isDecorView)
-  }
-
   private val appListViewModel: AppListViewModel by viewModel()
   private val appSync: AppListSyncCoordinator by viewModel()
   private val referenceSettings: LibReferenceSettingsRepository by inject()
@@ -122,7 +118,10 @@ class MainActivity :
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
+    // Before Android 11 an inset consumer in the pager can starve sibling overlays.
+    ViewGroupCompat.installCompatInsetsDispatch(findViewById(android.R.id.content))
     supportFragmentManager.registerFragmentLifecycleCallbacks(fragmentLifecycleCallbacks, false)
+    appearance.navigation.showSidebar(savedInstanceState?.getBoolean("sidebarExpanded") == true)
     initView()
     initObserver()
     homeViewModel.clearApkCache()
@@ -147,6 +146,7 @@ class MainActivity :
 
   override fun onSaveInstanceState(outState: Bundle) {
     pendingRestoreUri?.let { outState.putString("pendingSnapshotRestore", it.toString()) }
+    outState.putBoolean("sidebarExpanded", appearance.navigation.sidebarExpanded)
     super.onSaveInstanceState(outState)
   }
 
@@ -289,11 +289,15 @@ class MainActivity :
 
     recentVisits.bind(navView)
     navView.installHomeNavigation(appearanceSettings) {
+      if (appearance.navigation.compactPad) return@installHomeNavigation
       val state by homeViewModel.navigation.collectAsStateWithLifecycle()
       HomeNavigation(
         state = state,
         rail = navView !is BottomNavigationView,
         floating = appearance.navigation.useFloatingItems,
+        mini = (navView as? FloatingBottomNavigationView)?.mini == true,
+        padSidebar = appearance.navigation.pad && appearance.navigation.useFloatingItems,
+        toggleSidebar = { appearance.navigation.showSidebar(false) },
         statisticsIcon = statisticsIcon,
         onSelect = ::tapPage,
         onRecent = { page ->
@@ -342,16 +346,32 @@ class MainActivity :
         val navigation by homeViewModel.navigation.collectAsStateWithLifecycle()
         val loading by appSync.toolbarLoading.collectAsStateWithLifecycle(initialValue = false)
         val subpage = navigation.subpage
-        HomeToolbarTitle(
-          HomeToolbarTitleState(subpage?.let { getString(it.title) } ?: title, subpage == null && loading),
-          showBuildLabel = subpage == null
-        )
+        if (appearance.navigation.compactPad && subpage == null) {
+          PadNavigation(
+            navigation,
+            statisticsIcon,
+            expanded = false,
+            toggleSidebar = { appearance.navigation.showSidebar(true) },
+            onSelect = ::tapPage,
+            onRecent = { page ->
+              binding.navView.doOnNextLayout {
+                recentVisits.showRecentVisits(it.findViewById(page.navigationItemId), page == HomeDestination.STATISTICS)
+              }
+              appearance.navigation.showSidebar(true)
+            }
+          )
+        } else {
+          HomeToolbarTitle(
+            HomeToolbarTitleState(subpage?.let { getString(it.title) } ?: title, subpage == null && loading),
+            showBuildLabel = subpage == null
+          )
+        }
       }
     }
     binding.toolbar.addView(
       view,
       Toolbar.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        gravity = if (appearance.navigation.pad) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
       }
     )
   }

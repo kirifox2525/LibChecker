@@ -512,4 +512,6 @@
   <string name="appearance_navigation_blur">Blur</string>
   <string name="appearance_navigation_glass">Glass</string>
   <string name="appearance_navigation_classic">Classic Miuix navigation</string>
+  <string name="expand_home_sidebar">Show sidebar</string>
+  <string name="collapse_home_sidebar">Hide sidebar</string>
 </resources>

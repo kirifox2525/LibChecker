@@ -16,14 +16,6 @@ import androidx.appcompat.widget.AppCompatImageView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.view.isGone
 import androidx.core.view.marginStart
-import coil3.BitmapImage
-import coil3.dispose
-import coil3.imageLoader
-import coil3.load
-import coil3.memory.MemoryCache
-import coil3.request.crossfade
-import coil3.request.error
-import coil3.request.placeholder
 import com.absinthe.libchecker.R
 import com.absinthe.libchecker.domain.app.list.model.AppListItemDisplay
 import com.absinthe.libchecker.domain.app.list.model.AppListItemIconDisplay
@@ -117,15 +109,11 @@ class AppItemView(
     private val abiBadgeWidthRatio = 0.75f
     private val labelTopGap = 4.dp
 
-    private val iconPlaceholder = style.newIconPlaceholder(context)
-    private var boundIconKey: String? = null
-
-    val icon = AppCompatImageView(context).apply {
+    private val appIcon = AppListIconView(context, style).apply {
       layoutParams = LayoutParams(style.iconSize, style.iconSize)
-      setImageDrawable(iconPlaceholder)
-      importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
       addView(this)
     }
+    val icon: AppCompatImageView get() = appIcon
 
     val appName = AppCompatTextView(context).apply {
       layoutParams = LayoutParams(
@@ -190,39 +178,9 @@ class AppItemView(
     private var badge: AppCompatImageView? = null
     private var useDetachedAbiBadgeLayout = false
 
-    fun resetIconToPlaceholder() {
-      boundIconKey = null
-      icon.dispose()
-      icon.setImageDrawable(iconPlaceholder)
-    }
+    fun resetIconToPlaceholder() = appIcon.resetIconToPlaceholder()
 
-    fun setIconDisplay(display: AppListItemIconDisplay?) {
-      if (display == null) {
-        resetIconToPlaceholder()
-        return
-      }
-      val key = display.key.forDisplay(context, style.iconSize)
-      if (boundIconKey == key) return
-      boundIconKey = key
-
-      val loader = context.imageLoader
-      val cached = loader.memoryCache?.get(MemoryCache.Key(key))?.image as? BitmapImage
-      if (cached != null && cached.width == style.iconSize && cached.height == style.iconSize) {
-        icon.dispose()
-        icon.setImageBitmap(cached.bitmap)
-        return
-      }
-
-      icon.setImageDrawable(iconPlaceholder)
-      icon.load(display.packageInfo, loader) {
-        memoryCacheKey(key)
-        size(style.iconSize)
-        placeholder(iconPlaceholder)
-        error(iconPlaceholder)
-        crossfade(false)
-        listener(onError = { _, _ -> if (boundIconKey == key) boundIconKey = null })
-      }
-    }
+    fun setIconDisplay(display: AppListItemIconDisplay?) = appIcon.setIconDisplay(display)
 
     fun setIdentityText(identityText: AppListItemIdentityText, highlightText: String) {
       appName.setOrHighlightText(identityText.label, highlightText)

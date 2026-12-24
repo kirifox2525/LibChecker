@@ -23,7 +23,9 @@ import com.absinthe.libchecker.utils.OsUtils
 import com.absinthe.libchecker.utils.extensions.getColorByAttr
 import com.absinthe.libchecker.view.app.BlurCoordinatorLayout
 import com.absinthe.libchecker.view.app.FLOATING_NAV_CORNER_SMOOTHING
+import com.absinthe.libchecker.view.app.FloatingBottomNavigationView
 import com.absinthe.libchecker.view.app.FloatingNavigationBar
+import com.absinthe.libchecker.view.app.FloatingNavigationRailView
 import com.absinthe.libchecker.view.drawable.G2PillDrawable
 import com.absinthe.libchecker.view.drawable.setConvexPathOrFallback
 import com.absinthe.libchecker.view.drawable.setG2Shape
@@ -51,6 +53,18 @@ internal class HomeFloatingNavigationController(
   private var systemBarBottomInset: Int = 0
   var useFloatingItems by mutableStateOf(initiallyFloating)
     private set
+
+  val pad = binding.navView is FloatingNavigationRailView && resources.configuration.smallestScreenWidthDp >= 600
+  var sidebarExpanded by mutableStateOf(false)
+    private set
+  val compactPad get() = pad && useFloatingItems && !sidebarExpanded
+
+  fun showSidebar(expanded: Boolean) {
+    if (!pad || expanded == sidebarExpanded) return
+    sidebarExpanded = expanded
+    val rail = binding.navView as FloatingNavigationRailView
+    if (rail.isAttachedToWindow) applyFloatingNavProgress(rail, floatingNavProgress)
+  }
 
   private var originalLabelVisibilityMode: Int = NavigationBarView.LABEL_VISIBILITY_AUTO
 
@@ -128,6 +142,10 @@ internal class HomeFloatingNavigationController(
   private fun isNavigationBackgroundManagedByBlur(navView: NavigationBarView): Boolean = navView is BottomNavigationView && blurContainer?.navigationBlurEnabled == true
 
   private fun reconcileNavigationBackground(navView: NavigationBarView) {
+    if (pad && useFloatingItems) {
+      navView.background = null
+      return
+    }
     if (isNavigationBackgroundManagedByBlur(navView)) return
     val background = if (floatingNavProgress > 0f || floatingNavEnabled) navPillDrawable else originalNavBackground
     background?.alpha = 255
@@ -172,7 +190,12 @@ internal class HomeFloatingNavigationController(
       it.isFloating = floatingNavEnabled
     }
     val targetProgress = if (floatingNavEnabled) 1f else 0f
-    if (floatingNavEnabled && !navView.isLaidOut) {
+    if (navView is FloatingBottomNavigationView) {
+      (navView.parent as View).addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+        if (right - left != oldRight - oldLeft) navView.updateFloatingMargins(floatingNavProgress)
+      }
+    }
+    if (floatingNavEnabled && !navView.isLaidOut && !pad) {
       applyFloatingNavProgress(navView, 0f)
       navView.doOnLayout {
         navView.post {
@@ -189,9 +212,16 @@ internal class HomeFloatingNavigationController(
 
   private fun applyFloatingNavProgress(view: NavigationBarView, progress: Float) {
     floatingNavProgress = progress
-    (view as? FloatingNavigationBar)?.setFloatingProgress(progress)
-
     useFloatingItems = progress > 0.5f
+    if (pad && view is FloatingNavigationRailView) {
+      view.sidebar = useFloatingItems
+      view.visibility = if (compactPad) View.INVISIBLE else View.VISIBLE
+      if (useFloatingItems) {
+        layoutPadSidebar(view)
+        return
+      }
+    }
+    (view as? FloatingNavigationBar)?.setFloatingProgress(progress)
     val targetLabelVisibility = if (useFloatingItems) {
       NavigationBarView.LABEL_VISIBILITY_UNLABELED
     } else {
@@ -218,8 +248,7 @@ internal class HomeFloatingNavigationController(
         extraBottomSpacing = (8 * density).roundToInt()
       )
       if (lp != null) {
-        lp.leftMargin = geometry.horizontalMargin
-        lp.rightMargin = geometry.horizontalMargin
+        (view as? FloatingBottomNavigationView)?.updateFloatingMargins(progress)
         lp.bottomMargin = geometry.bottomMargin
       }
       view.updatePadding(bottom = geometry.bottomPadding)
@@ -304,6 +333,28 @@ internal class HomeFloatingNavigationController(
       applyFloatingNavProgress(view, floatingNavProgress)
       windowInsets
     }
+  }
+
+  private fun layoutPadSidebar(view: FloatingNavigationRailView) {
+    val density = resources.displayMetrics.density
+    val gap = (12 * density).roundToInt()
+    val lp = view.layoutParams as ViewGroup.MarginLayoutParams
+    val insets = ViewCompat.getRootWindowInsets(view)?.getInsets(
+      WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+    )
+    val start = if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) insets?.right else insets?.left
+    lp.marginStart = (start ?: 0) + gap
+    lp.topMargin = (insets?.top ?: 0) + gap
+    lp.bottomMargin = (insets?.bottom ?: 0) + gap
+    lp.width = (minOf(252f, resources.configuration.screenWidthDp * 0.34f) * density).roundToInt()
+    lp.height = 0 // Match both constraints, inside the system bars.
+    view.background = null
+    view.elevation = 0f
+    view.updatePadding(0, 0, 0, 0)
+    view.layoutParams = lp
+    val container = blurContainer ?: binding.container
+    val reserved = if (sidebarExpanded) lp.marginStart + lp.width else 0
+    container.setPaddingRelative(reserved, container.paddingTop, container.paddingEnd, container.paddingBottom)
   }
 
   private fun fixNavigationRailInsets(view: NavigationRailView) {

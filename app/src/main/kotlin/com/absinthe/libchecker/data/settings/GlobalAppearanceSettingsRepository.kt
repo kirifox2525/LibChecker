@@ -70,7 +70,7 @@ class GlobalAppearanceSettingsRepository(
     }
 
   override var isFloatingNavBar: Boolean
-    get() = preferences.getBoolean(Constants.PREF_FLOATING_NAV_BAR, false)
+    get() = preferences.getBoolean(Constants.PREF_FLOATING_NAV_BAR, true)
     set(value) {
       preferences.edit { putBoolean(Constants.PREF_FLOATING_NAV_BAR, value) }
     }

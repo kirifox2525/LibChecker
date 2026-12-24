@@ -6,16 +6,18 @@ import com.absinthe.libchecker.domain.app.list.model.AdvancedMenuAction
 import com.absinthe.libchecker.domain.app.list.model.buildAdvancedMenuBottomSheetState
 import com.absinthe.libchecker.domain.app.list.ui.view.AdvancedMenuBSDView
 import com.absinthe.libchecker.domain.app.repository.AppListSettingsRepository
+import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.absinthe.libchecker.ui.base.BaseBottomSheetViewDialogFragment
 import org.koin.android.ext.android.inject
 
 class AdvancedMenuBSDFragment : BaseBottomSheetViewDialogFragment<AdvancedMenuBSDView>() {
 
+  private val appearance: AppearanceSettingsRepository by inject()
   private val settings: AppListSettingsRepository by inject()
   private var initialOptions = 0
   private var currentAdvancedOptions = 0
 
-  override fun initRootView(): AdvancedMenuBSDView = AdvancedMenuBSDView(requireContext())
+  override fun initRootView(): AdvancedMenuBSDView = AdvancedMenuBSDView(requireContext(), appearance)
 
   override fun init() {
     maxPeekHeightPercentage = 0.8f

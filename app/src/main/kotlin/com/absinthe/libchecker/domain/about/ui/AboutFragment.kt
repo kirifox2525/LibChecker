@@ -17,7 +17,7 @@ import com.absinthe.libchecker.domain.about.repository.AboutLibrariesRepository
 import com.absinthe.libchecker.domain.settings.repository.AppearanceSettingsRepository
 import com.absinthe.libchecker.ui.adapter.addSpacingDecoration
 import com.absinthe.libchecker.ui.base.BaseFragment
-import com.absinthe.libchecker.ui.base.SettingsComposeHost
+import com.absinthe.libchecker.ui.base.ThemedListHost
 import com.absinthe.libchecker.ui.base.bindSettingsListAppBar
 import com.absinthe.libchecker.utils.extensions.openUrlInBrowser
 import com.mikepenz.aboutlibraries.entity.Library
@@ -41,7 +41,7 @@ class AboutFragment : BaseFragment<FragmentAboutBinding>() {
   override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
     val list = super.onCreateView(inflater, container, savedInstanceState)
     list.background = null
-    return SettingsComposeHost(list, appearance) {
+    return ThemedListHost(list, appearance, maxWidthDp = 840) {
       message?.let { current ->
         AboutMessageDialog(
           message = current,
@@ -58,7 +58,7 @@ class AboutFragment : BaseFragment<FragmentAboutBinding>() {
   override fun init() {
     val list = binding.root
     bindSettingsListAppBar(list)
-    val host = requireView() as SettingsComposeHost
+    val host = requireView() as ThemedListHost
     val adapter = AboutAdapter(
       parent = { host.rowContext },
       developers = {

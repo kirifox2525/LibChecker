@@ -28,6 +28,7 @@ internal class HomePagerController(
 ) : ViewPager2.OnPageChangeCallback() {
   private var isPageTransitionRunning = false
   private var pendingPageIndex: Int? = null
+  private var pendingSwap: Runnable? = null
   private var lastTap: Long? = null
 
   init {
@@ -89,6 +90,8 @@ internal class HomePagerController(
   }
 
   private fun cancelTransition() {
+    pendingSwap?.let { pager.removeCallbacks(it) }
+    pendingSwap = null
     pager.animate().cancel()
     pager.animate().setUpdateListener(null)
     pager.alpha = 1f
@@ -112,20 +115,35 @@ internal class HomePagerController(
       .setInterpolator(PAGE_EXIT_INTERPOLATOR)
       .setUpdateListener { appearance.invalidateBackdrop() }
       .withEndAction {
-        val destination = pendingPageIndex ?: index
-        pendingPageIndex = null
-        pager.setCurrentItem(destination, false)
-        pager.translationX = direction * offset
-        appearance.invalidateBackdrop()
-        pager.animate()
-          .alpha(1f)
-          .translationX(0f)
-          .setDuration(PAGE_ENTER_DURATION)
-          .setInterpolator(PAGE_ENTER_INTERPOLATOR)
-          .setUpdateListener { appearance.invalidateBackdrop() }
-          .withEndAction(::finishPageTransition)
-          .start()
+        if (closingIme) {
+          // The exit animator may finish in the same frame as an IME inset update.
+          // Let that layout reach the outgoing list before ViewPager2 detaches it.
+          val swap = Runnable {
+            pendingSwap = null
+            enterPage(index, direction * offset)
+          }
+          pendingSwap = swap
+          pager.postOnAnimation(swap)
+        } else {
+          enterPage(index, direction * offset)
+        }
       }
+      .start()
+  }
+
+  private fun enterPage(index: Int, offset: Float) {
+    val destination = pendingPageIndex ?: index
+    pendingPageIndex = null
+    pager.setCurrentItem(destination, false)
+    pager.translationX = offset
+    appearance.invalidateBackdrop()
+    pager.animate()
+      .alpha(1f)
+      .translationX(0f)
+      .setDuration(PAGE_ENTER_DURATION)
+      .setInterpolator(PAGE_ENTER_INTERPOLATOR)
+      .setUpdateListener { appearance.invalidateBackdrop() }
+      .withEndAction(::finishPageTransition)
       .start()
   }
 

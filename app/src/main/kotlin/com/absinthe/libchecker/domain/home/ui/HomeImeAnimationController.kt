@@ -29,11 +29,10 @@ internal class HomeImeAnimationController(
 ) {
   private data class Observer(val frame: (WindowInsetsCompat) -> Unit, val end: () -> Unit)
   private val observers = mutableListOf<Observer>()
-  private data class ListRegistration(val padding: Int, val owner: LifecycleOwner)
+  private data class ListRegistration(val padding: Int, val owner: LifecycleOwner, var animating: Boolean = false)
   private val lists = WeakHashMap<View, ListRegistration>()
   private val bounds = Rect()
   private val density = root.resources.displayMetrics.density
-  private val normalIconSize = (navigation as? FloatingBottomNavigationView)?.itemIconSize ?: 0
   private var runningAnimation: WindowInsetsAnimationCompat? = null
   private var finalInsets: WindowInsetsCompat? = null
   private var imeExtent = 0
@@ -53,6 +52,8 @@ internal class HomeImeAnimationController(
     override fun onPrepare(animation: WindowInsetsAnimationCompat) {
       if (animation.typeMask and WindowInsetsCompat.Type.ime() == 0) return
       runningAnimation = animation
+      // A tab can pause before the IME finishes closing. Keep its outgoing rows in sync until onEnd.
+      lists.values.forEach { it.animating = it.owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
       if (currentInsets == null) currentInsets = ViewCompat.getRootWindowInsets(root)
     }
 
@@ -70,6 +71,7 @@ internal class HomeImeAnimationController(
       if (animation !== runningAnimation) return
       runningAnimation = null
       (finalInsets ?: ViewCompat.getRootWindowInsets(root))?.let(::dispatch)
+      lists.values.forEach { it.animating = false }
       observers.toList().forEach { it.end() }
     }
   }
@@ -153,18 +155,7 @@ internal class HomeImeAnimationController(
     val systemBottom = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
     nav.translationY = if (progress > 0f) -(imeBottom - systemBottom).coerceAtLeast(0).toFloat() else 0f
     nav.miniProgress = progress
-    val iconSize = (normalIconSize + (20 * density - normalIconSize) * progress).roundToInt()
-    if (nav.itemIconSize != iconSize) nav.itemIconSize = iconSize
-    val parentWidth = (nav.parent as? View)?.width ?: root.width
-    val normalMargin = root.resources.getDimensionPixelSize(R.dimen.floating_nav_bar_margin_horizontal) * nav.currentFloatingProgress
-    val miniMargin = maxOf(normalMargin, (parentWidth - 224 * density) / 2)
-    val margin = (normalMargin + (miniMargin - normalMargin) * progress).roundToInt()
-    val params = nav.layoutParams as ViewGroup.MarginLayoutParams
-    if (params.leftMargin != margin || params.rightMargin != margin) {
-      params.leftMargin = margin
-      params.rightMargin = margin
-      nav.layoutParams = params
-    }
+    nav.updateFloatingMargins(nav.currentFloatingProgress)
   }
 
   val keyboardBottomInset: Int
@@ -192,7 +183,8 @@ internal class HomeImeAnimationController(
 
   private fun updateList(view: View, insets: WindowInsetsCompat) {
     val registration = lists[view] ?: return
-    if (!registration.owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || !view.isShown || !view.isAttachedToWindow || view.height == 0) return
+    if (!registration.animating && !registration.owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+    if (!view.isShown || !view.isAttachedToWindow || view.height == 0) return
     val systemBottom = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
     val footer = if (view.getTag(R.id.adapter_bottom_padding_id) == true) (96 * density).roundToInt() else 0
     val obstruction = view.height - visibleBottom(view, insets, miniActive)
@@ -210,5 +202,21 @@ internal class HomeImeAnimationController(
     ViewCompat.setOnApplyWindowInsetsListener(root, null)
     observers.clear()
     lists.clear()
+  }
+}
+
+// Keep the four tabs centered as the keyboard animates between full and compact layouts.
+internal fun FloatingBottomNavigationView.updateFloatingMargins(floating: Float) {
+  val params = layoutParams as ViewGroup.MarginLayoutParams
+  val parentWidth = (parent as? View)?.width ?: return
+  val density = resources.displayMetrics.density
+  val edge = resources.getDimensionPixelSize(R.dimen.floating_nav_bar_margin_horizontal)
+  val normal = maxOf(edge.toFloat(), (parentWidth - 320 * density) / 2) * floating
+  val mini = maxOf(edge.toFloat(), (parentWidth - 224 * density) / 2)
+  val margin = (normal + (mini - normal) * miniProgress).roundToInt()
+  if (params.leftMargin != margin || params.rightMargin != margin) {
+    params.leftMargin = margin
+    params.rightMargin = margin
+    layoutParams = params
   }
 }

@@ -8,19 +8,10 @@
   android:clipChildren="false"
   tools:context=".domain.app.list.ui.AppListFragment">
 
-  <FrameLayout
+  <androidx.compose.ui.platform.ComposeView
+    android:id="@+id/loading_view"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
-
-    <ViewStub
-      android:id="@+id/loading_view_stub"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:layout="@layout/view_app_list_loading"
-      android:layout_gravity="center"
-      android:inflatedId="@+id/loading_view" />
-
-  </FrameLayout>
+    android:layout_height="match_parent" />
 
   <rikka.widget.borderview.BorderRecyclerView
     android:id="@android:id/list"
@@ -38,10 +29,9 @@
     android:layout_height="wrap_content"
     android:layout_gravity="center" />
 
-  <com.absinthe.libchecker.domain.app.list.ui.view.AppListRejectView
+  <androidx.compose.ui.platform.ComposeView
     android:id="@+id/reject_view"
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:layout_gravity="center" />
+    android:layout_width="match_parent"
+    android:layout_height="match_parent" />
 
 </com.absinthe.libchecker.view.app.CustomViewFlipper>
